@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Үй-бүлөлүк Трекер — Намаз жана Адаттар",
+  "short_name": "Үй-бүлө",
+  "description": "Күнүмдүк намаз жана адаттарды көзөмөлдөгөн үй-бүлөлүк трекер",
+  "lang": "ky",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF9F6",
+  "theme_color": "#1E6B52",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
