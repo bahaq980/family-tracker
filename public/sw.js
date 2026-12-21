@@ -1,8 +1,8 @@
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL_CACHE = `family-tracker-shell-${VERSION}`;
 const ASSET_CACHE = `family-tracker-assets-${VERSION}`;
 const VALID_CACHES = [SHELL_CACHE, ASSET_CACHE];
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/apple-touch-icon.png', '/icon-192.png'];
 const MAX_ASSET_ENTRIES = 60;
 
 async function trimCache(cacheName, maxItems) {
