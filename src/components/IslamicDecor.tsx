@@ -26,117 +26,97 @@ export function IslamicPageBackdrop() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
+      {/* Симметричное мягкое свечение без GPU-затратного blur */}
+      <div
+        className="absolute inset-0 dark:hidden"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 80% 45% at 50% 0%, rgba(27,101,77,0.085) 0%, transparent 72%), radial-gradient(ellipse 50% 42% at 0% 100%, rgba(197,155,39,0.07) 0%, transparent 70%), radial-gradient(ellipse 50% 42% at 100% 100%, rgba(197,155,39,0.07) 0%, transparent 70%)',
+        }}
+      />
+      <div
+        className="absolute inset-0 hidden dark:block"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 80% 45% at 50% 0%, rgba(16,185,129,0.12) 0%, transparent 72%), radial-gradient(ellipse 50% 42% at 0% 100%, rgba(217,155,38,0.065) 0%, transparent 70%), radial-gradient(ellipse 50% 42% at 100% 100%, rgba(217,155,38,0.065) 0%, transparent 70%)',
+        }}
+      />
+
+      {/* Бесшовный орнамент 4.8.8 (Khatam, 144×144), выровненный по центральной оси */}
       <svg
-        className="h-full w-full text-[var(--accent)] opacity-[0.1] dark:opacity-[0.13]"
+        className="h-full w-full text-[var(--accent)] opacity-[0.085] dark:opacity-[0.11]"
+        style={{
+          WebkitMaskImage:
+            'radial-gradient(ellipse 82% 84% at 50% 48%, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.74) 56%, rgba(0,0,0,1) 100%)',
+          maskImage:
+            'radial-gradient(ellipse 82% 84% at 50% 48%, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.74) 56%, rgba(0,0,0,1) 100%)',
+        }}
         xmlns="http://www.w3.org/2000/svg"
       >
         <defs>
           <pattern
-            id="islamic-girih-rich"
-            width="96"
-            height="96"
+            id="islamic-khatam-grid"
+            x="50%"
+            y="0"
+            width="144"
+            height="144"
             patternUnits="userSpaceOnUse"
           >
-            <rect
-              x="24"
-              y="24"
-              width="48"
-              height="48"
+            {/* Тёплая золотистая заливка угловых 4-лучевых звёзд */}
+            <g fill="#c59b27" fillOpacity="0.3">
+              <path d="M 0 0 L 12.353 0 L 21.088 21.088 L 0 12.353 Z" />
+              <path d="M 144 0 L 131.647 0 L 122.912 21.088 L 144 12.353 Z" />
+              <path d="M 144 144 L 131.647 144 L 122.912 122.912 L 144 131.647 Z" />
+              <path d="M 0 144 L 12.353 144 L 21.088 122.912 L 0 131.647 Z" />
+            </g>
+
+            {/* Центральная 8-лучевая звезда Khatam */}
+            <polygon
+              points="72,0 86.912,36 122.912,21.088 108,57.088 144,72 108,86.912 122.912,122.912 86.912,108 72,144 57.088,108 21.088,122.912 36,86.912 0,72 36,57.088 21.088,21.088 57.088,36"
+              fill="currentColor"
+              fillOpacity="0.14"
+              stroke="currentColor"
+              strokeWidth="0.95"
+              strokeLinejoin="round"
+            />
+
+            {/* Внутренняя малая звезда */}
+            <polygon
+              points="72,43.2 77.965,57.6 92.365,51.635 86.4,66.035 100.8,72 86.4,77.965 92.365,92.365 77.965,86.4 72,100.8 66.035,86.4 51.635,92.365 57.6,77.965 43.2,72 57.6,66.035 51.635,51.635 66.035,57.6"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.4"
+              strokeWidth="0.65"
+              strokeOpacity="0.72"
+              strokeLinejoin="round"
             />
-            <rect
-              x="24"
-              y="24"
-              width="48"
-              height="48"
-              transform="rotate(45 48 48)"
+
+            {/* Непрерывные диагональные рёбра угловых звёзд */}
+            <g
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.4"
-            />
-            <rect
-              x="31"
-              y="31"
-              width="34"
-              height="34"
-              fill="none"
-              stroke="#C59B27"
-              strokeWidth="0.9"
-              opacity="0.85"
-            />
-            <rect
-              x="31"
-              y="31"
-              width="34"
-              height="34"
-              transform="rotate(45 48 48)"
-              fill="none"
-              stroke="#C59B27"
-              strokeWidth="0.9"
-              opacity="0.85"
-            />
-            <circle
-              cx="48"
-              cy="48"
-              r="8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.2"
-            />
-            <circle cx="48" cy="48" r="2.2" fill="#C59B27" />
-            <path
-              d="M0 48h14M82 48h14M48 0v14M48 82v14"
-              stroke="currentColor"
-              strokeWidth="1.2"
-            />
-            <path
-              d="M0 0l16 16M96 0L80 16M0 96l16-16M96 96L80 80"
-              stroke="#C59B27"
-              strokeWidth="0.9"
-              opacity="0.7"
-            />
+              strokeWidth="0.95"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M 12.353 0 L 21.088 21.088 L 0 12.353" />
+              <path d="M 131.647 0 L 122.912 21.088 L 144 12.353" />
+              <path d="M 131.647 144 L 122.912 122.912 L 144 131.647" />
+              <path d="M 12.353 144 L 21.088 122.912 L 0 131.647" />
+            </g>
+
+            {/* Деликатные золотые точки в центрах звёзд */}
+            <g fill="#c59b27" fillOpacity="0.75">
+              <circle cx="72" cy="72" r="2.1" />
+              <circle cx="0" cy="0" r="2.2" />
+              <circle cx="144" cy="0" r="2.2" />
+              <circle cx="144" cy="144" r="2.2" />
+              <circle cx="0" cy="144" r="2.2" />
+            </g>
           </pattern>
         </defs>
-        <rect width="100%" height="100%" fill="url(#islamic-girih-rich)" />
+        <rect width="100%" height="100%" fill="url(#islamic-khatam-grid)" />
       </svg>
-
-      <MandalaRosette className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 text-[#1E6B52] opacity-[0.16] dark:text-[#F59E0B] dark:opacity-[0.14]" />
-      <MandalaRosette className="hidden lg:block absolute top-1/3 -left-24 h-80 w-80 text-[#C59B27] opacity-[0.15] dark:text-[#10B981] dark:opacity-[0.14]" />
-      <MandalaRosette className="hidden lg:block absolute top-1/2 -right-24 h-80 w-80 text-[#1E6B52] opacity-[0.15] dark:text-[#F59E0B] dark:opacity-[0.14]" />
     </div>
-  );
-}
-
-export function MandalaRosette({ className = '' }: { className?: string }) {
-  const angles = [0, 30, 60, 90, 120, 150];
-  return (
-    <svg
-      viewBox="0 0 200 200"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      className={className}
-    >
-      <circle cx="100" cy="100" r="92" stroke="currentColor" strokeWidth="1.3" strokeDasharray="4 4" />
-      <circle cx="100" cy="100" r="82" stroke="currentColor" strokeWidth="1.5" />
-      {angles.map((deg) => (
-        <rect
-          key={deg}
-          x="44"
-          y="44"
-          width="112"
-          height="112"
-          rx="4"
-          transform={`rotate(${deg} 100 100)`}
-          stroke="currentColor"
-          strokeWidth="1.2"
-        />
-      ))}
-      <circle cx="100" cy="100" r="34" stroke="currentColor" strokeWidth="1.5" />
-      <circle cx="100" cy="100" r="14" stroke="currentColor" strokeWidth="1.3" />
-    </svg>
   );
 }
 
