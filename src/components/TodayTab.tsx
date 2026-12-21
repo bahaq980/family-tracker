@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -88,6 +88,63 @@ function shiftDateStr(dateStr: string, deltaDays: number): string {
   return `${yy}-${mm}-${dd}`;
 }
 
+function AddHabitForm({
+  placeholder,
+  cancelLabel,
+  addLabel,
+  onCancel,
+  onSubmitTitle,
+}: {
+  placeholder: string;
+  cancelLabel: string;
+  addLabel: string;
+  onCancel: () => void;
+  onSubmitTitle: (title: string) => Promise<void> | void;
+}) {
+  const [title, setTitle] = useState('');
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    setTitle('');
+    onCancel();
+    await onSubmitTitle(trimmed);
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="mt-3 space-y-2 border-t border-[var(--border-subtle)] pt-3"
+    >
+      <input
+        type="text"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder={placeholder}
+        maxLength={80}
+        autoFocus
+        className="ui-well w-full px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+      />
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="ui-press min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-medium text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
+        >
+          {cancelLabel}
+        </button>
+        <button
+          type="submit"
+          className="ui-press min-h-[38px] rounded-xl bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-[var(--text-on-accent)] hover:bg-[var(--accent-hover)]"
+        >
+          {addLabel}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function TodayTab({
   lang,
   settings,
@@ -115,12 +172,12 @@ export function TodayTab({
 }: TodayTabProps) {
   const t = getT(lang);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newHabitTitle, setNewHabitTitle] = useState('');
   const [showQazaModal, setShowQazaModal] = useState(false);
   const [qazaToast, setQazaToast] = useState<string | null>(null);
   const [hijriOffset, setHijriOffsetState] = useState<-1 | 0 | 1>(() => getHijriOffset());
   const [showHijriAdjust, setShowHijriAdjust] = useState(false);
   const [fallbackNowMs, setFallbackNowMs] = useState(() => Date.now());
+  const qazaTimerRef = useRef<number | null>(null);
 
   useModalA11y(showQazaModal, () => setShowQazaModal(false));
 
@@ -130,18 +187,37 @@ export function TodayTab({
     return () => window.clearInterval(id);
   }, [nowMs]);
 
+  useEffect(() => {
+    return () => {
+      if (qazaTimerRef.current) window.clearTimeout(qazaTimerRef.current);
+    };
+  }, []);
+
   const effectiveNowMs = nowMs ?? fallbackNowMs;
+  const minuteKey = Math.floor(effectiveNowMs / 60000);
   const selectedCity = getSelectedCity(settings);
-  const cityClock = getCityClock(selectedCity.timeZone, effectiveNowMs);
-  const makruh = getMakruhState(effectiveNowMs, settings);
+  const cityClock = useMemo(
+    () => getCityClock(selectedCity.timeZone, minuteKey * 60000),
+    [selectedCity.timeZone, minuteKey]
+  );
+  const makruh = useMemo(
+    () => getMakruhState(minuteKey * 60000, settings),
+    [minuteKey, settings]
+  );
   const todayStr = cityClock.dateStr;
-  const yesterdayStr = shiftDateStr(todayStr, -1);
+  const yesterdayStr = useMemo(() => shiftDateStr(todayStr, -1), [todayStr]);
   const isToday = selectedDate === todayStr;
   const cityName = lang === 'ky' ? selectedCity.nameKy : selectedCity.nameRu;
-  const hijriLabel = formatHijriDate(selectedDate, lang, hijriOffset);
-  const reminder = getDailyReminder(selectedDate);
+  const hijriLabel = useMemo(
+    () => formatHijriDate(selectedDate, lang, hijriOffset),
+    [selectedDate, lang, hijriOffset]
+  );
+  const reminder = useMemo(() => getDailyReminder(selectedDate), [selectedDate]);
 
-  const allHabits = [...(pinnedHabit ? [pinnedHabit] : []), ...otherHabits];
+  const allHabits = useMemo(
+    () => [...(pinnedHabit ? [pinnedHabit] : []), ...otherHabits],
+    [pinnedHabit, otherHabits]
+  );
   const habitsTotal = allHabits.length;
   const habitsDone = allHabits.filter((h) => activeLog.completed_habits.includes(h.id)).length;
   const fardPct =
@@ -155,20 +231,12 @@ export function TodayTab({
     setHijriOffsetState(next);
   };
 
-  const handleSubmitHabit = async (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = newHabitTitle.trim();
-    if (!trimmed) return;
-    setNewHabitTitle('');
-    setShowAddForm(false);
-    await onAddHabit(trimmed);
-  };
-
   const handlePayQaza = async (key: PrayerKey) => {
     const ok = await onPayOffOneQaza(key);
     if (ok) {
       setQazaToast(t.today.qazaPaidToast(t.prayers[key].name));
-      window.setTimeout(() => setQazaToast(null), 2600);
+      if (qazaTimerRef.current) window.clearTimeout(qazaTimerRef.current);
+      qazaTimerRef.current = window.setTimeout(() => setQazaToast(null), 2600);
     }
   };
 
@@ -189,28 +257,19 @@ export function TodayTab({
 
   return (
     <div className="space-y-4">
-      <header className="relative overflow-hidden rounded-2xl border border-[#1E6B52]/25 bg-white/82 p-4 shadow-[0_4px_18px_rgba(30,107,82,0.07)] backdrop-blur-md dark:border-[#10B981]/30 dark:bg-[#10221D]/80 dark:shadow-[0_4px_20px_rgba(0,0,0,0.35)]">
-        <svg
-          viewBox="0 0 200 24"
-          fill="none"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-5 w-44 text-[#C59B27]/40 dark:text-[#F59E0B]/35"
-        >
-          <path d="M10 24 C50 24, 80 6, 100 2 C120 6, 150 24, 190 24" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
-
-        <MosqueLineArt className="pointer-events-none absolute -bottom-1 right-1 h-20 w-56 text-[#1E6B52] opacity-[0.22] dark:text-[#34D399] dark:opacity-[0.26]" />
+      <header className="ui-card relative overflow-hidden p-4 sm:p-5">
+        <MosqueLineArt className="pointer-events-none absolute -bottom-1 right-1 h-20 w-56 text-[var(--accent)] opacity-[0.14] dark:opacity-[0.18]" />
 
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {isDemoMode && onSwitchUser && profiles.length > 1 ? (
               <div className="relative inline-flex items-center">
-                <Users className="pointer-events-none mr-1 h-3.5 w-3.5 text-[#1E6B52] dark:text-[#10B981]" />
+                <Users className="pointer-events-none mr-1.5 h-3.5 w-3.5 text-[var(--accent)]" />
                 <select
                   aria-label={t.today.switchMemberHint}
                   value={user?.id ?? ''}
                   onChange={(e) => onSwitchUser(e.target.value)}
-                  className="max-w-[135px] rounded-lg border border-[#1E6B52]/25 bg-[#FAF7F0]/90 px-2 py-1 text-xs font-semibold text-[#1C1917] focus:border-[#1E6B52] focus:outline-none dark:border-[#26473E] dark:bg-[#152B25] dark:text-[#F3F4F6]"
+                  className="ui-well max-w-[140px] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] focus:outline-none"
                 >
                   {profiles.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -220,11 +279,11 @@ export function TodayTab({
                 </select>
               </div>
             ) : (
-              <p className="text-sm font-medium text-[#78716C] dark:text-[#9CA3AF]">
+              <p className="text-sm font-medium text-[var(--text-secondary)]">
                 {user?.display_name ?? memberFallback}
               </p>
             )}
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#1E6B52]/20 bg-[#1E6B52]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#1E6B52] dark:border-[#10B981]/25 dark:bg-[#10B981]/15 dark:text-[#34D399]">
+            <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
               <MapPin className="h-3 w-3" />
               <span>{cityName}</span>
               <span>·</span>
@@ -235,16 +294,16 @@ export function TodayTab({
           <div
             role="group"
             aria-label={t.today.today}
-            className="inline-flex shrink-0 rounded-xl border border-[#1E6B52]/20 bg-[#FAF7F0]/90 p-0.5 dark:border-[#1F3A33] dark:bg-[#0D1A16]/90"
+            className="ui-well inline-flex shrink-0 p-0.5"
           >
             <button
               type="button"
               onClick={() => onSelectDate(yesterdayStr)}
               aria-pressed={!isToday}
-              className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`ui-press min-h-[34px] rounded-[10px] px-2.5 py-1 text-xs font-semibold transition-colors ${
                 !isToday
-                  ? 'bg-white text-[#1C1917] shadow-xs dark:bg-[#152B25] dark:text-[#F3F4F6]'
-                  : 'text-[#78716C] hover:text-[#1C1917] dark:text-[#9CA3AF]'
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               {t.today.yesterday}
@@ -253,10 +312,10 @@ export function TodayTab({
               type="button"
               onClick={() => onSelectDate(todayStr)}
               aria-pressed={isToday}
-              className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`ui-press min-h-[34px] rounded-[10px] px-2.5 py-1 text-xs font-semibold transition-colors ${
                 isToday
-                  ? 'bg-white text-[#1C1917] shadow-xs dark:bg-[#152B25] dark:text-[#F3F4F6]'
-                  : 'text-[#78716C] hover:text-[#1C1917] dark:text-[#9CA3AF]'
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               {t.today.today}
@@ -264,38 +323,40 @@ export function TodayTab({
           </div>
         </div>
 
-        <div className="relative z-10 mt-2.5">
-          <h1 className="break-words text-xl font-semibold tracking-tight text-[#1C1917] dark:text-[#F3F4F6]">
+        <div className="relative z-10 mt-3">
+          <h1 className="break-words text-2xl font-bold tracking-tight text-[var(--text-primary)]">
             {formatHeaderDate(selectedDate, lang)}
           </h1>
           {hijriLabel && (
-            <div className="mt-1 flex flex-wrap items-center gap-2">
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowHijriAdjust((prev) => !prev)}
                 aria-expanded={showHijriAdjust}
-                className="inline-flex items-center gap-1 rounded-full border border-[#C59B27]/35 bg-[#C59B27]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[#8C6810] transition-colors hover:bg-[#C59B27]/20 dark:border-[#F59E0B]/30 dark:bg-[#F59E0B]/15 dark:text-[#FBBF24]"
+                className="ui-press inline-flex items-center gap-1 rounded-full bg-[var(--gold-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--gold)]"
               >
                 <MoonStar className="h-3 w-3" />
                 <span>{hijriLabel}</span>
                 {hijriOffset !== 0 && (
-                  <span className="opacity-80">({hijriOffset > 0 ? `+${hijriOffset}` : hijriOffset})</span>
+                  <span className="tabular-nums opacity-80">
+                    ({hijriOffset > 0 ? `+${hijriOffset}` : hijriOffset})
+                  </span>
                 )}
               </button>
 
               {showHijriAdjust && (
-                <div className="inline-flex items-center gap-1 rounded-full border border-[#C59B27]/30 bg-white/90 px-2 py-0.5 text-[11px] dark:border-[#F59E0B]/30 dark:bg-[#0D1A16]/90">
-                  <span className="text-[#78716C] dark:text-[#9CA3AF]">{hijriAdjustLabel}</span>
+                <div className="ui-well inline-flex items-center gap-1 px-2 py-0.5 text-[11px]">
+                  <span className="text-[var(--text-muted)]">{hijriAdjustLabel}</span>
                   {([-1, 0, 1] as const).map((val) => (
                     <button
                       key={val}
                       type="button"
                       onClick={() => handleChangeHijriOffset(val)}
                       aria-pressed={hijriOffset === val}
-                      className={`rounded-md px-1.5 py-0.5 font-semibold transition-colors ${
+                      className={`tabular-nums rounded-md px-1.5 py-0.5 font-semibold transition-colors ${
                         hijriOffset === val
-                          ? 'bg-[#C59B27] text-white dark:bg-[#F59E0B] dark:text-[#2B1200]'
-                          : 'text-[#57534E] hover:bg-[#FAF7F0] dark:text-[#D1D5DB]'
+                          ? 'bg-[var(--gold)] text-[var(--text-on-gold)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
                       }`}
                     >
                       {val > 0 ? `+${val}` : String(val)}
@@ -307,36 +368,33 @@ export function TodayTab({
           )}
         </div>
 
-        <div className="relative z-10 mt-3.5 rounded-xl border border-[#C59B27]/25 bg-[#FAF7F0]/75 p-2.5 dark:border-[#1F3A33] dark:bg-[#0D1A16]/70">
+        <div className="ui-well relative z-10 mt-4 p-3">
           <div className="mb-1.5 flex items-center justify-between text-xs">
-            <span className="font-medium text-[#57534E] dark:text-[#9CA3AF]">
+            <span className="font-medium text-[var(--text-secondary)]">
               {t.today.dayProgress}
             </span>
-            <span className="font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
+            <span className="tabular-nums font-bold text-[var(--text-primary)]">
               {dayProgress.done} {t.today.of} {dayProgress.total} ({dayProgress.pct}%)
             </span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[#E6DFD1] dark:bg-[#1C2C27]">
+          <div className="ui-track h-2 w-full overflow-hidden rounded-full">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#1E6B52] to-[#C59B27] transition-all duration-300 dark:from-[#10B981] dark:to-[#F59E0B]"
+              className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-[var(--gold)] transition-all duration-300"
               style={{ width: `${dayProgress.pct}%` }}
             />
           </div>
 
-          {/* Раздельный учёт Парз и Привычек */}
-          <div className="mt-2.5 grid grid-cols-2 gap-3 border-t border-[#1E6B52]/10 pt-2 dark:border-[#1F3A33]">
+          <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[var(--border-subtle)] pt-2.5">
             <div>
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-medium text-[#1E6B52] dark:text-[#34D399]">
-                  {t.today.fard}
-                </span>
-                <span className="font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
+                <span className="font-semibold text-[var(--accent)]">{t.today.fard}</span>
+                <span className="tabular-nums font-semibold text-[var(--text-primary)]">
                   {prayerProgress.fardDone}/{prayerProgress.fardTotal}
                 </span>
               </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E6DFD1] dark:bg-[#1C2C27]">
+              <div className="ui-track mt-1 h-1.5 overflow-hidden rounded-full">
                 <div
-                  className="h-full rounded-full bg-[#1E6B52] transition-all duration-300 dark:bg-[#10B981]"
+                  className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
                   style={{ width: `${fardPct}%` }}
                 />
               </div>
@@ -344,16 +402,14 @@ export function TodayTab({
 
             <div>
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-medium text-[#9A7415] dark:text-[#FBBF24]">
-                  {t.progress.habits}
-                </span>
-                <span className="font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
+                <span className="font-semibold text-[var(--gold)]">{t.progress.habits}</span>
+                <span className="tabular-nums font-semibold text-[var(--text-primary)]">
                   {habitsDone}/{habitsTotal}
                 </span>
               </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#E6DFD1] dark:bg-[#1C2C27]">
+              <div className="ui-track mt-1 h-1.5 overflow-hidden rounded-full">
                 <div
-                  className="h-full rounded-full bg-[#C59B27] transition-all duration-300 dark:bg-[#F59E0B]"
+                  className="h-full rounded-full bg-[var(--gold)] transition-all duration-300"
                   style={{ width: `${habitsPct}%` }}
                 />
               </div>
@@ -365,12 +421,12 @@ export function TodayTab({
           <button
             type="button"
             onClick={() => setShowQazaModal(true)}
-            className="relative z-10 mt-3 flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB]/95 px-3 py-2 text-xs transition-colors hover:bg-[#FEF3C7] dark:border-[#92400E]/60 dark:bg-[#451A03]/75 dark:hover:bg-[#451A03]/90"
+            className="ui-press relative z-10 mt-3 flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-gold)] bg-[var(--gold-soft)] px-3.5 py-2 text-xs transition-colors"
           >
-            <span className="font-medium text-[#92400E] dark:text-[#FDE68A]">
+            <span className="font-medium text-[var(--text-primary)]">
               {t.today.qazaSummaryLabel}
             </span>
-            <span className="font-bold text-[#B45309] dark:text-[#FBBF24]">
+            <span className="tabular-nums font-bold text-[var(--gold)]">
               {qazaStats.total} · {t.today.payQazaBtn}
             </span>
           </button>
@@ -380,12 +436,12 @@ export function TodayTab({
       {isToday && makruh.isMakruh && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-2xl border border-[#FCD34D] bg-[#FFFBEB]/90 px-4 py-3 text-xs text-[#92400E] backdrop-blur-md dark:border-[#B45309]/50 dark:bg-[#451A03]/80 dark:text-[#FDE68A]"
+          className="flex items-start gap-2.5 rounded-2xl border border-[var(--border-gold)] bg-[var(--gold-soft)] px-4 py-3 text-xs text-[var(--text-primary)]"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706] dark:text-[#FBBF24]" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gold)]" />
           <div className="break-words">
             <p className="font-semibold">{t.today.makruhBannerTitle}</p>
-            <p className="mt-0.5 opacity-90">{makruhReasonText}</p>
+            <p className="mt-0.5 text-[var(--text-secondary)]">{makruhReasonText}</p>
           </div>
         </div>
       )}
@@ -406,19 +462,16 @@ export function TodayTab({
         onRestoreSnapshot={onRestorePrayerSnapshot}
       />
 
-      <section
-        aria-label={t.today.habitsTitle}
-        className="rounded-2xl border border-[#1E6B52]/20 bg-white/82 p-4 shadow-[0_4px_18px_rgba(30,107,82,0.06)] backdrop-blur-md dark:border-[#10B981]/25 dark:bg-[#10221D]/80 dark:shadow-[0_4px_20px_rgba(0,0,0,0.35)]"
-      >
+      <section aria-label={t.today.habitsTitle} className="ui-card p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold tracking-tight text-[#1C1917] dark:text-[#F3F4F6]">
+          <h2 className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
             {t.today.habitsTitle}
           </h2>
           {user?.role === 'admin' && !showAddForm && (
             <button
               type="button"
               onClick={() => setShowAddForm(true)}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-[#1E6B52] hover:bg-[#1E6B52]/10 dark:text-[#34D399]"
+              className="ui-press inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent)]"
             >
               <Plus className="h-3.5 w-3.5" />
               {t.today.addHabit}
@@ -431,30 +484,30 @@ export function TodayTab({
             type="button"
             onClick={() => onToggleHabit(pinnedHabit.id)}
             aria-pressed={isPinnedDone}
-            className={`mb-3 flex min-h-[54px] w-full items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-all ${
+            className={`ui-press mb-3 flex min-h-[56px] w-full items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors ${
               isPinnedDone
-                ? 'border-[#1E6B52]/45 bg-[#1E6B52]/12 dark:border-[#10B981]/45 dark:bg-[#10B981]/16'
-                : 'border-[#C59B27]/30 bg-[#FAF7F0]/85 hover:border-[#1E6B52]/40 dark:border-[#1F3A33] dark:bg-[#0D1A16]/80'
+                ? 'border-[var(--border-accent)] bg-[var(--accent-soft)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--border-accent)]'
             }`}
           >
             <div className="flex min-w-0 items-center gap-3">
               <span
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${
                   isPinnedDone
-                    ? 'bg-[#1E6B52] text-white dark:bg-[#10B981] dark:text-[#052018]'
-                    : 'bg-white text-[#1E6B52] shadow-2xs dark:bg-[#152B25] dark:text-[#34D399]'
+                    ? 'bg-[var(--accent)] text-[var(--text-on-accent)]'
+                    : 'bg-[var(--bg-elevated)] text-[var(--accent)] shadow-xs'
                 }`}
               >
                 <Smartphone className="h-4 w-4" />
               </span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="break-words text-sm font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
+                  <span className="break-words text-sm font-semibold text-[var(--text-primary)]">
                     {pinnedHabit.title}
                   </span>
-                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#C59B27] dark:text-[#FBBF24]" />
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
                 </div>
-                <p className="break-words text-[11px] text-[#78716C] dark:text-[#9CA3AF]">
+                <p className="break-words text-[11px] text-[var(--text-muted)]">
                   {t.today.pinnedNote}
                 </p>
               </div>
@@ -463,8 +516,8 @@ export function TodayTab({
             <span
               className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                 isPinnedDone
-                  ? 'border-[#1E6B52] bg-[#1E6B52] text-white dark:border-[#10B981] dark:bg-[#10B981] dark:text-[#052018]'
-                  : 'border-[#D6D3D1] bg-white dark:border-[#26473E] dark:bg-[#152B25]'
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--text-on-accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]'
               }`}
             >
               {isPinnedDone && <Check className="h-3.5 w-3.5 stroke-[2.5]" />}
@@ -472,7 +525,7 @@ export function TodayTab({
           </button>
         )}
 
-        <div className="divide-y divide-[#1E6B52]/10 dark:divide-[#1F3A33]">
+        <div className="divide-y divide-[var(--border-subtle)]">
           {otherHabits.map((habit) => {
             const done = activeLog.completed_habits.includes(habit.id);
             return (
@@ -481,13 +534,11 @@ export function TodayTab({
                 type="button"
                 onClick={() => onToggleHabit(habit.id)}
                 aria-pressed={done}
-                className="flex min-h-[48px] w-full items-center justify-between gap-3 py-3 text-left first:pt-1 last:pb-1"
+                className="ui-press flex min-h-[48px] w-full items-center justify-between gap-3 py-3 text-left first:pt-1 last:pb-1"
               >
                 <span
-                  className={`break-words text-[15px] transition-colors ${
-                    done
-                      ? 'text-[#78716C] line-through dark:text-[#6B7280]'
-                      : 'text-[#1C1917] dark:text-[#F3F4F6]'
+                  className={`break-words text-[15px] font-medium transition-colors ${
+                    done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]'
                   }`}
                 >
                   {habit.title}
@@ -496,8 +547,8 @@ export function TodayTab({
                 <span
                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                     done
-                      ? 'border-[#1E6B52] bg-[#1E6B52] text-white dark:border-[#10B981] dark:bg-[#10B981] dark:text-[#052018]'
-                      : 'border-[#D6D3D1] bg-white dark:border-[#26473E] dark:bg-[#152B25]'
+                      ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--text-on-accent)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]'
                   }`}
                 >
                   {done && <Check className="h-3.5 w-3.5 stroke-[2.5]" />}
@@ -507,60 +558,30 @@ export function TodayTab({
           })}
 
           {otherHabits.length === 0 && !showAddForm && (
-            <p className="py-2 text-xs text-[#A8A29E] dark:text-[#6B7280]">
-              {t.today.noExtraHabits}
-            </p>
+            <p className="py-2 text-xs text-[var(--text-muted)]">{t.today.noExtraHabits}</p>
           )}
         </div>
 
         {showAddForm && (
-          <form
-            onSubmit={handleSubmitHabit}
-            className="mt-3 space-y-2 border-t border-[#1E6B52]/10 pt-3 dark:border-[#1F3A33]"
-          >
-            <input
-              type="text"
-              value={newHabitTitle}
-              onChange={(e) => setNewHabitTitle(e.target.value)}
-              placeholder={t.today.addHabitPlaceholder}
-              maxLength={80}
-              autoFocus
-              className="w-full rounded-xl border border-[#D6D3D1] bg-[#FAF7F0] px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#1E6B52] focus:bg-white focus:outline-none dark:border-[#26473E] dark:bg-[#0D1A16] dark:text-[#F3F4F6]"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddForm(false);
-                  setNewHabitTitle('');
-                }}
-                className="min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-medium text-[#78716C] hover:bg-[#F5F5F4] dark:text-[#9CA3AF]"
-              >
-                {t.today.cancel}
-              </button>
-              <button
-                type="submit"
-                className="min-h-[38px] rounded-xl bg-[#1E6B52] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#175440] dark:bg-[#10B981] dark:text-[#052018]"
-              >
-                {t.today.add}
-              </button>
-            </div>
-          </form>
+          <AddHabitForm
+            placeholder={t.today.addHabitPlaceholder}
+            cancelLabel={t.today.cancel}
+            addLabel={t.today.add}
+            onCancel={() => setShowAddForm(false)}
+            onSubmitTitle={onAddHabit}
+          />
         )}
       </section>
 
-      <aside
-        aria-label={t.today.dailyReminderTitle}
-        className="rounded-2xl border border-[#C59B27]/35 bg-white/82 px-4 py-3.5 shadow-[0_4px_16px_rgba(197,155,39,0.06)] backdrop-blur-md dark:border-[#F59E0B]/25 dark:bg-[#10221D]/80"
-      >
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#9A7415] dark:text-[#FBBF24]">
+      <aside aria-label={t.today.dailyReminderTitle} className="ui-card px-4 py-3.5 sm:px-5">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--gold)]">
           <BookOpen className="h-3.5 w-3.5" />
           <span>{t.today.dailyReminderTitle}</span>
         </div>
-        <p className="mt-1.5 break-words text-xs leading-relaxed text-[#44403C] dark:text-[#D1D5DB]">
+        <p className="mt-1.5 break-words text-[13px] leading-relaxed text-[var(--text-secondary)]">
           {lang === 'ky' ? reminder.ky : reminder.ru}
         </p>
-        <p className="mt-1 text-[11px] font-medium text-[#8C857B] dark:text-[#8E9A96]">
+        <p className="mt-1 text-[11px] font-medium text-[var(--text-muted)]">
           — {lang === 'ky' ? reminder.sourceKy : reminder.sourceRu}
         </p>
       </aside>
@@ -570,40 +591,37 @@ export function TodayTab({
           role="dialog"
           aria-modal="true"
           aria-label={t.today.payQazaTitle}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-4 sm:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-[2px] sm:items-center"
           onClick={() => setShowQazaModal(false)}
         >
-          <div
-            className="w-full max-w-md rounded-2xl border border-[#1E6B52]/25 bg-white/95 p-5 shadow-xl backdrop-blur-md dark:border-[#10B981]/30 dark:bg-[#10221D]/95"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
+          <div className="ui-card ui-fade-in w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-[var(--text-primary)]">
                 {t.today.payQazaTitle}
               </h3>
-              <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-xs font-bold text-[#B45309] dark:bg-[#451A03] dark:text-[#FBBF24]">
+              <span className="tabular-nums rounded-full bg-[var(--gold-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--gold)]">
                 {qazaStats.total}
               </span>
             </div>
-            <p className="mt-1 text-xs text-[#78716C] dark:text-[#9CA3AF]">{t.today.payQazaDesc}</p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">{t.today.payQazaDesc}</p>
 
             {qazaToast && (
-              <div className="mt-2.5 rounded-xl bg-[#1E6B52] px-3 py-2 text-xs font-medium text-white dark:bg-[#10B981] dark:text-[#052018]">
+              <div className="mt-2.5 rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--text-on-accent)]">
                 {qazaToast}
               </div>
             )}
 
-            <div className="mt-3 divide-y divide-[#1E6B52]/10 dark:divide-[#1F3A33]">
+            <div className="mt-3 divide-y divide-[var(--border-subtle)]">
               {PRAYERS.map((p) => {
                 const count = qazaStats.byPrayer[p.key] ?? 0;
                 const canPay = count > 0 || qazaStats.manualOffset > 0;
                 return (
                   <div key={p.key} className="flex items-center justify-between py-2.5">
                     <div>
-                      <span className="text-sm font-medium text-[#1C1917] dark:text-[#F3F4F6]">
+                      <span className="text-sm font-medium text-[var(--text-primary)]">
                         {t.prayers[p.key].name}
                       </span>
-                      <span className="ml-2 text-xs text-[#78716C] dark:text-[#9CA3AF]">
+                      <span className="tabular-nums ml-2 text-xs text-[var(--text-muted)]">
                         ({count > 0 ? count : qazaStats.manualOffset > 0 ? generalLabel : 0})
                       </span>
                     </div>
@@ -611,7 +629,7 @@ export function TodayTab({
                       type="button"
                       disabled={!canPay}
                       onClick={() => handlePayQaza(p.key)}
-                      className="min-h-[38px] rounded-xl bg-[#D97706] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#B45309] disabled:cursor-not-allowed disabled:opacity-35"
+                      className="ui-press min-h-[38px] rounded-xl bg-[var(--gold)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-on-gold)] disabled:cursor-not-allowed disabled:opacity-35"
                     >
                       {t.today.payQazaBtn}
                     </button>
@@ -623,7 +641,7 @@ export function TodayTab({
             <button
               type="button"
               onClick={() => setShowQazaModal(false)}
-              className="mt-4 flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#E7E5E4] bg-[#F7F5F0] px-4 py-2 text-xs font-medium text-[#78716C] dark:border-[#1F3A33] dark:bg-[#0D1A16] dark:text-[#9CA3AF]"
+              className="ui-press ui-well mt-4 flex min-h-[44px] w-full items-center justify-center px-4 py-2 text-xs font-semibold text-[var(--text-secondary)]"
             >
               {t.today.qazaCancelBtn}
             </button>

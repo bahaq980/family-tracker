@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Clock, MoonStar, RotateCcw, Sparkles } from 'lucide-react';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { PRAYERS } from '../lib/constants';
@@ -66,7 +66,111 @@ const TASBIH_STEPS = [
   { ar: 'اللَّهُ أَكْبَرُ', tr: 'Аллаху Акбар' },
 ];
 
-export function PrayerSection({
+// Изолированный виджет: быстрые тапы по тасбиху не перерисовывают список намазов
+function TasbihWidget({ selectedDate, lang }: { selectedDate: string; lang: Lang }) {
+  const t = getT(lang);
+  const storageKey = `family_tracker_tasbih_${selectedDate}`;
+  const [open, setOpen] = useState(false);
+  const [count, setCount] = useState(() => readSavedTasbih(storageKey));
+
+  useEffect(() => {
+    setCount(readSavedTasbih(storageKey));
+  }, [storageKey]);
+
+  const updateCount = (next: number) => {
+    setCount(next);
+    try {
+      window.localStorage.setItem(storageKey, String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleTap = () => {
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate(15);
+      } catch {
+        // ignore
+      }
+    }
+    updateCount(count >= 99 ? 1 : count + 1);
+  };
+
+  const stageIdx = Math.min(2, Math.floor(count / 33));
+  const inStage = count === 99 ? 33 : count % 33;
+
+  return (
+    <div className="mt-3.5 border-t border-[var(--border-subtle)] pt-3.5">
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="ui-press ui-well flex min-h-[44px] w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-[var(--accent)] hover:border-[var(--border-accent)]"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5 text-[var(--gold)]" />
+            {t.today.tasbihBtn}
+          </span>
+          <span className="tabular-nums text-[11px] font-medium text-[var(--text-muted)]">
+            {count}/99
+          </span>
+        </button>
+      ) : (
+        <div className="ui-well p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[var(--text-primary)]">
+              {t.today.tasbihTitle}
+            </span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => updateCount(0)}
+                className="text-[11px] font-medium text-[var(--text-muted)] underline hover:text-[var(--text-primary)]"
+              >
+                {t.today.tasbihReset}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close"
+                className="ui-press flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-lg font-bold text-[var(--accent)]">
+                {TASBIH_STEPS[stageIdx].ar}
+              </p>
+              <p className="tabular-nums text-xs font-medium text-[var(--text-secondary)]">
+                {TASBIH_STEPS[stageIdx].tr} ({inStage} / 33)
+              </p>
+              {count === 99 && (
+                <p className="mt-0.5 text-[11px] font-semibold text-[var(--gold)]">
+                  {t.today.tasbihDoneMsg}
+                </p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleTap}
+              className="ui-press tabular-nums flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-xl font-bold text-[var(--text-on-accent)] shadow-sm hover:bg-[var(--accent-hover)]"
+            >
+              {inStage}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const PrayerSection = memo(function PrayerSection({
   lang,
   settings,
   selectedDate,
@@ -82,20 +186,13 @@ export function PrayerSection({
   onRestoreSnapshot,
 }: PrayerSectionProps) {
   const t = getT(lang);
-  const tasbihStorageKey = `family_tracker_tasbih_${selectedDate}`;
 
   const [pastModalPrayer, setPastModalPrayer] = useState<PrayerKey | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [showTasbih, setShowTasbih] = useState(false);
-  const [tasbihCount, setTasbihCount] = useState(() => readSavedTasbih(tasbihStorageKey));
   const [fallbackNowMs, setFallbackNowMs] = useState(() => Date.now());
   const toastTimerRef = useRef<number | null>(null);
 
   useModalA11y(pastModalPrayer !== null, () => setPastModalPrayer(null));
-
-  useEffect(() => {
-    setTasbihCount(readSavedTasbih(tasbihStorageKey));
-  }, [tasbihStorageKey]);
 
   useEffect(() => {
     if (nowMs !== undefined) return;
@@ -103,35 +200,22 @@ export function PrayerSection({
     return () => window.clearInterval(id);
   }, [nowMs]);
 
-  const effectiveNowMs = nowMs ?? fallbackNowMs;
-  const city = getSelectedCity(settings);
-  const cityNow = getCityClock(city.timeZone, effectiveNowMs);
-  const isTodaySelected = selectedDate === cityNow.dateStr;
-
-  const updateTasbih = (next: number) => {
-    setTasbihCount(next);
-    try {
-      window.localStorage.setItem(tasbihStorageKey, String(next));
-    } catch {
-      // ignore storage errors
-    }
-  };
-
-  const showToast = (next: ToastState) => {
-    setToast(next);
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-    }, 3600);
-  };
-
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  const effectiveNowMs = nowMs ?? fallbackNowMs;
+  const city = getSelectedCity(settings);
+  const cityNow = getCityClock(city.timeZone, effectiveNowMs);
+  const isTodaySelected = selectedDate === cityNow.dateStr;
+
+  const showToast = (next: ToastState) => {
+    setToast(next);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3600);
+  };
 
   const handleFardClick = (prayerKey: PrayerKey) => {
     const timing = prayerSchedule[prayerKey];
@@ -182,43 +266,27 @@ export function PrayerSection({
     }
   };
 
-  const handleTasbihTap = () => {
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      try {
-        navigator.vibrate(15);
-      } catch {
-        // ignore
-      }
-    }
-    updateTasbih(tasbihCount >= 99 ? 1 : tasbihCount + 1);
-  };
-
-  const tasbihStageIdx = Math.min(2, Math.floor(tasbihCount / 33));
-  const tasbihInStage = tasbihCount === 99 ? 33 : tasbihCount % 33;
   const modalPrayerLabel = pastModalPrayer ? t.prayers[pastModalPrayer].name : '';
 
   return (
-    <section
-      aria-label={t.today.prayerTitle}
-      className="rounded-2xl border border-[#1E6B52]/20 bg-white/82 p-4 shadow-[0_4px_18px_rgba(30,107,82,0.06)] backdrop-blur-md dark:border-[#10B981]/25 dark:bg-[#10221D]/80 dark:shadow-[0_4px_20px_rgba(0,0,0,0.35)]"
-    >
+    <section aria-label={t.today.prayerTitle} className="ui-card p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-sm font-semibold tracking-tight text-[#1C1917] dark:text-[#F3F4F6]">
-          <MoonStar className="h-4 w-4 text-[#1E6B52] dark:text-[#10B981]" />
+        <h2 className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-[var(--text-primary)]">
+          <MoonStar className="h-4 w-4 text-[var(--accent)]" />
           <span>{t.today.prayerTitle}</span>
         </h2>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
-          <span className="rounded-full border border-[#C59B27]/30 bg-[#C59B27]/12 px-2.5 py-0.5 text-[11px] text-[#9A7415] dark:border-[#F59E0B]/30 dark:bg-[#F59E0B]/15 dark:text-[#FBBF24]">
+        <div className="tabular-nums flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+          <span className="rounded-full bg-[var(--gold-soft)] px-2.5 py-0.5 text-[var(--gold)]">
             {t.today.sunna} {prayerProgress.sunnaDone}/{prayerProgress.sunnaTotal}
           </span>
-          <span className="rounded-full border border-[#1E6B52]/25 bg-[#1E6B52]/12 px-2.5 py-0.5 font-semibold text-[#1E6B52] dark:border-[#10B981]/30 dark:bg-[#10B981]/20 dark:text-[#34D399]">
+          <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[var(--accent)]">
             {t.today.fard} {prayerProgress.fardDone}/{prayerProgress.fardTotal}
           </span>
         </div>
       </div>
 
-      <div className="divide-y divide-[#1E6B52]/10 dark:divide-[#1F3A33]">
+      <div className="divide-y divide-[var(--border-subtle)]">
         {PRAYERS.map((prayer, idx) => {
           const entry = activeLog.prayers[prayer.key];
           const timing = prayerSchedule[prayer.key];
@@ -265,9 +333,9 @@ export function PrayerSection({
               key={prayer.key}
               className={`flex flex-col gap-2.5 py-3.5 transition-colors first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between ${
                 highlightMakruh
-                  ? '-mx-2 rounded-xl bg-[#FFFBEB]/95 px-2.5 ring-1 ring-[#F59E0B]/60 dark:bg-[#451A03]/55 dark:ring-[#F59E0B]/55'
+                  ? '-mx-2.5 rounded-xl border border-[var(--border-gold)] bg-[var(--gold-soft)] px-2.5'
                   : timing.isCurrent
-                    ? '-mx-2 rounded-xl bg-[#1E6B52]/[0.08] px-2.5 ring-1 ring-[#1E6B52]/25 dark:bg-[#10B981]/[0.12] dark:ring-[#10B981]/35'
+                    ? '-mx-2.5 rounded-xl border border-[var(--border-accent)] bg-[var(--accent-soft)] px-2.5'
                     : ''
               }`}
             >
@@ -276,8 +344,8 @@ export function PrayerSection({
                   <span
                     className={`break-words text-[15px] font-semibold ${
                       timing.isFardFuture
-                        ? 'text-[#78716C] dark:text-[#9CA3AF]'
-                        : 'text-[#1C1917] dark:text-[#F3F4F6]'
+                        ? 'text-[var(--text-muted)]'
+                        : 'text-[var(--text-primary)]'
                     }`}
                   >
                     {label.name}
@@ -285,10 +353,10 @@ export function PrayerSection({
 
                   {timing.isCurrent && (
                     <span
-                      className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                      className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                         highlightMakruh
-                          ? 'bg-[#D97706] text-white dark:bg-[#F59E0B] dark:text-[#2B1200]'
-                          : 'bg-[#1E6B52] text-white dark:bg-[#10B981] dark:text-[#06241B]'
+                          ? 'bg-[var(--gold)] text-[var(--text-on-gold)]'
+                          : 'bg-[var(--accent)] text-[var(--text-on-accent)]'
                       }`}
                     >
                       {highlightMakruh ? (
@@ -301,15 +369,15 @@ export function PrayerSection({
                   )}
 
                   {timing.isSunnaExtendedWindow && (
-                    <span className="rounded-md bg-[#C59B27]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#9A7415] dark:bg-[#F59E0B]/20 dark:text-[#FBBF24]">
+                    <span className="rounded-md bg-[var(--gold-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--gold)]">
                       {t.today.sunnaUntilZuhr}
                     </span>
                   )}
                 </div>
 
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#78716C] dark:text-[#9CA3AF]">
-                  <span className="inline-flex items-center gap-1 font-medium text-[#57534E] dark:text-[#D1D5DB]">
-                    <Clock className="h-3 w-3 text-[#A8A29E] dark:text-[#6B7280]" />
+                <div className="tabular-nums mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-muted)]">
+                  <span className="inline-flex items-center gap-1 font-semibold text-[var(--text-secondary)]">
+                    <Clock className="h-3 w-3 opacity-70" />
                     {timing.startTimeLabel}
                   </span>
 
@@ -323,8 +391,8 @@ export function PrayerSection({
                     <span
                       className={
                         isUrgentEnd
-                          ? 'font-semibold text-[#D97706] dark:text-[#FBBF24]'
-                          : 'font-medium text-[#1E6B52] dark:text-[#34D399]'
+                          ? 'font-semibold text-[var(--gold)]'
+                          : 'font-semibold text-[var(--accent)]'
                       }
                     >
                       · {formatDuration(remainingToEndMs, lang, 'ends')}
@@ -332,7 +400,7 @@ export function PrayerSection({
                   )}
 
                   {nextPrayerCfg && nextPrayerTiming && (
-                    <span className="text-[#78716C] dark:text-[#9CA3AF]">
+                    <span>
                       ·{' '}
                       {t.today.nextPrayerLabel(
                         t.prayers[nextPrayerCfg.key].name,
@@ -343,7 +411,7 @@ export function PrayerSection({
                 </div>
 
                 {highlightMakruh && makruhReason && (
-                  <p className="mt-1 flex items-center gap-1 break-words text-[11px] font-semibold text-[#B45309] dark:text-[#FCD34D]">
+                  <p className="mt-1 flex items-center gap-1 break-words text-[11px] font-semibold text-[var(--gold)]">
                     <AlertTriangle className="h-3 w-3 shrink-0" />
                     <span>{makruhReason}</span>
                   </p>
@@ -352,11 +420,9 @@ export function PrayerSection({
                 {statusHintText && (
                   <p
                     className={`mt-1 break-words text-[11px] leading-snug ${
-                      statusHintTone === 'past'
-                        ? 'font-medium text-[#B45309] dark:text-[#FBBF24]'
-                        : statusHintTone === 'sunna-window'
-                          ? 'font-medium text-[#9A7415] dark:text-[#FCD34D]'
-                          : 'text-[#78716C] dark:text-[#8E9A96]'
+                      statusHintTone === 'past' || statusHintTone === 'sunna-window'
+                        ? 'font-medium text-[var(--gold)]'
+                        : 'text-[var(--text-muted)]'
                     }`}
                   >
                     {statusHintText}
@@ -364,7 +430,7 @@ export function PrayerSection({
                 )}
               </div>
 
-              <div className="flex w-full shrink-0 items-center justify-end gap-2.5 sm:w-auto">
+              <div className="flex w-full shrink-0 items-center justify-end gap-2 sm:w-auto">
                 {prayer.hasSunna && (
                   <button
                     type="button"
@@ -372,12 +438,12 @@ export function PrayerSection({
                     aria-pressed={sunnaDone}
                     aria-disabled={timing.sunnaLocked}
                     aria-label={`${label.name} — ${t.today.sunna}`}
-                    className={`flex min-h-[44px] min-w-[88px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-all ${
+                    className={`ui-press flex min-h-[44px] min-w-[86px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
                       sunnaDone
-                        ? 'border-[#C59B27] bg-[#C59B27]/15 text-[#9A7415] dark:border-[#F59E0B] dark:bg-[#F59E0B]/20 dark:text-[#FBBF24]'
+                        ? 'border-[var(--border-gold)] bg-[var(--gold-soft)] text-[var(--gold)]'
                         : timing.sunnaLocked
-                          ? 'cursor-not-allowed border-[#E7E5E4]/80 bg-[#F7F5F0]/70 text-[#A8A29E] opacity-75 dark:border-[#1F3A33] dark:bg-[#0D1A16]/70 dark:text-[#6B7280]'
-                          : 'border-[#C59B27]/35 bg-[#FAF7F0]/90 text-[#57534E] hover:border-[#C59B27] hover:text-[#1C1917] dark:border-[#26473E] dark:bg-[#152B25] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6]'
+                          ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)] opacity-70'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-gold)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {timing.sunnaLocked && !sunnaDone ? (
@@ -399,16 +465,16 @@ export function PrayerSection({
                   aria-pressed={fardDone}
                   aria-disabled={timing.fardLocked}
                   aria-label={`${label.name} — ${mainRoleLabel}`}
-                  className={`flex min-h-[48px] min-w-[116px] flex-1 items-center justify-center gap-1.5 rounded-xl border-2 px-3.5 py-2 text-sm font-bold transition-all sm:flex-initial ${
+                  className={`ui-press flex min-h-[46px] min-w-[114px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-bold transition-colors sm:flex-initial ${
                     isQaza
-                      ? 'border-[#D97706] bg-[#D97706] text-white shadow-sm dark:border-[#F59E0B] dark:bg-[#D97706]'
+                      ? 'border-[var(--gold)] bg-[var(--gold)] text-[var(--text-on-gold)] shadow-xs'
                       : fardDone
-                        ? 'border-[#1E6B52] bg-[#1E6B52] text-white shadow-sm dark:border-[#10B981] dark:bg-[#10B981] dark:text-[#052018]'
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--text-on-accent)] shadow-xs'
                         : timing.fardLocked
-                          ? 'cursor-not-allowed border-[#E7E5E4]/80 bg-[#F7F5F0]/70 text-[#8C857B] dark:border-[#1F3A33] dark:bg-[#0D1A16]/70 dark:text-[#6B7280]'
+                          ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)] opacity-75'
                           : timing.isFardPast
-                            ? 'border-[#D97706]/55 bg-[#FFFBEB]/95 text-[#92400E] hover:border-[#D97706] dark:border-[#F59E0B]/45 dark:bg-[#2A1806]/90 dark:text-[#FDE68A]'
-                            : 'border-[#1E6B52]/40 bg-white/95 text-[#1C1917] shadow-2xs hover:border-[#1E6B52] hover:bg-[#1E6B52]/[0.05] dark:border-[#10B981]/40 dark:bg-[#152B25] dark:text-[#F3F4F6] dark:hover:border-[#10B981]'
+                            ? 'border-[var(--border-gold)] bg-[var(--gold-soft)] text-[var(--gold)] hover:border-[var(--gold)]'
+                            : 'border-[var(--border-accent)] bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs hover:bg-[var(--accent-soft)]'
                   }`}
                 >
                   {timing.fardLocked ? (
@@ -421,10 +487,10 @@ export function PrayerSection({
                       <Check
                         className={`h-4 w-4 shrink-0 stroke-[2.75] ${
                           fardDone
-                            ? 'text-white dark:text-[#052018]'
+                            ? 'text-current'
                             : timing.isFardPast
-                              ? 'text-[#D97706] dark:text-[#FBBF24]'
-                              : 'text-[#1E6B52]/75 dark:text-[#10B981]/80'
+                              ? 'text-[var(--gold)]'
+                              : 'text-[var(--accent)]'
                         }`}
                       />
                       <span>{isQaza ? t.today.qazaBadge : mainRoleLabel}</span>
@@ -437,78 +503,12 @@ export function PrayerSection({
         })}
       </div>
 
-      {/* Быстрый Тасбих-счётчик (сохраняется по дате в localStorage) */}
-      <div className="mt-3 border-t border-[#1E6B52]/10 pt-3 dark:border-[#1F3A33]">
-        {!showTasbih ? (
-          <button
-            type="button"
-            onClick={() => setShowTasbih(true)}
-            className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-[#C59B27]/30 bg-[#FAF7F0]/90 px-3.5 py-2.5 text-xs font-semibold text-[#1E6B52] transition-colors hover:bg-[#1E6B52]/10 dark:border-[#F59E0B]/25 dark:bg-[#0D1A16]/85 dark:text-[#34D399]"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-[#C59B27] dark:text-[#FBBF24]" />
-              {t.today.tasbihBtn}
-            </span>
-            <span className="text-[11px] font-normal text-[#78716C] dark:text-[#9CA3AF]">
-              {tasbihCount}/99
-            </span>
-          </button>
-        ) : (
-          <div className="rounded-xl border border-[#1E6B52]/25 bg-[#FAF7F0]/95 p-3.5 dark:border-[#10B981]/30 dark:bg-[#0D1A16]/90">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
-                {t.today.tasbihTitle}
-              </span>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => updateTasbih(0)}
-                  className="text-[11px] font-medium text-[#78716C] underline hover:text-[#1C1917] dark:text-[#9CA3AF]"
-                >
-                  {t.today.tasbihReset}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowTasbih(false)}
-                  aria-label="Close"
-                  className="min-h-[32px] min-w-[32px] rounded-lg text-xs font-semibold text-[#1E6B52] hover:bg-[#1E6B52]/10 dark:text-[#34D399]"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-2.5 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-lg font-bold text-[#1E6B52] dark:text-[#34D399]">
-                  {TASBIH_STEPS[tasbihStageIdx].ar}
-                </p>
-                <p className="text-xs font-medium text-[#57534E] dark:text-[#D1D5DB]">
-                  {TASBIH_STEPS[tasbihStageIdx].tr} ({tasbihInStage} / 33)
-                </p>
-                {tasbihCount === 99 && (
-                  <p className="mt-0.5 text-[11px] font-semibold text-[#C59B27] dark:text-[#FBBF24]">
-                    {t.today.tasbihDoneMsg}
-                  </p>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={handleTasbihTap}
-                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#1E6B52] text-xl font-bold text-white shadow-sm active:scale-95 dark:bg-[#10B981] dark:text-[#052018]"
-              >
-                {tasbihInStage}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      <TasbihWidget selectedDate={selectedDate} lang={lang} />
 
       {toast && (
         <div
           role="status"
-          className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-[#1C1917] px-3 py-2.5 text-xs text-white dark:bg-[#1F3A33]"
+          className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-toast)] px-3.5 py-2.5 text-xs text-white"
         >
           <span className="break-words">{toast.message}</span>
           {toast.undo && (
@@ -518,7 +518,7 @@ export function PrayerSection({
                 toast.undo?.();
                 setToast(null);
               }}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 font-semibold text-white hover:bg-white/25"
+              className="ui-press inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 font-semibold text-white hover:bg-white/25"
             >
               <RotateCcw className="h-3 w-3" />
               {t.today.undo}
@@ -532,14 +532,11 @@ export function PrayerSection({
           role="dialog"
           aria-modal="true"
           aria-label={t.today.qazaModalTitle(modalPrayerLabel)}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-4 sm:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-[2px] sm:items-center"
           onClick={() => setPastModalPrayer(null)}
         >
-          <div
-            className="w-full max-w-md rounded-2xl border border-[#1E6B52]/25 bg-white/95 p-5 shadow-xl backdrop-blur-md dark:border-[#10B981]/30 dark:bg-[#10221D]/95"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-base font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
+          <div className="ui-card ui-fade-in w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-bold text-[var(--text-primary)]">
               {t.today.qazaModalTitle(modalPrayerLabel)}
             </h3>
 
@@ -550,7 +547,7 @@ export function PrayerSection({
                   onMarkPrayer(pastModalPrayer, 'ontime', false);
                   setPastModalPrayer(null);
                 }}
-                className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#1E6B52] px-4 py-3 text-sm font-semibold text-white hover:bg-[#175440] dark:bg-[#10B981] dark:text-[#052018]"
+                className="ui-press flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-[var(--text-on-accent)] hover:bg-[var(--accent-hover)]"
               >
                 {t.today.qazaOntimeBtn}
               </button>
@@ -561,7 +558,7 @@ export function PrayerSection({
                   onMarkPrayer(pastModalPrayer, 'qaza', false);
                   setPastModalPrayer(null);
                 }}
-                className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#D97706] px-4 py-3 text-sm font-semibold text-white hover:bg-[#B45309]"
+                className="ui-press flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[var(--gold)] px-4 py-3 text-sm font-semibold text-[var(--text-on-gold)]"
               >
                 {t.today.qazaLateBtn}
               </button>
@@ -569,7 +566,7 @@ export function PrayerSection({
               <button
                 type="button"
                 onClick={() => setPastModalPrayer(null)}
-                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#E7E5E4] bg-[#F7F5F0] px-4 py-2.5 text-xs font-medium text-[#78716C] dark:border-[#1F3A33] dark:bg-[#0D1A16] dark:text-[#9CA3AF]"
+                className="ui-press ui-well flex min-h-[44px] w-full items-center justify-center px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]"
               >
                 {t.today.qazaCancelBtn}
               </button>
@@ -579,4 +576,4 @@ export function PrayerSection({
       )}
     </section>
   );
-}
+});

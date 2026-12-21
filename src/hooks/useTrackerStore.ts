@@ -298,11 +298,15 @@ export function useTrackerStore() {
     } catch {
       // ignore
     }
-    document.documentElement.style.fontSize = settings.largeText ? '120%' : '100%';
-    if (settings.theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+    const root = document.documentElement;
+    const isDark = settings.theme === 'dark';
+    root.style.fontSize = settings.largeText ? '120%' : '100%';
+    root.lang = settings.lang;
+    root.classList.toggle('dark', isDark);
+    root.style.colorScheme = isDark ? 'dark' : 'light';
+    const themeMeta = document.getElementById('theme-color-meta');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isDark ? '#0b1412' : '#f7f5ef');
     }
   }, [settings]);
 
@@ -322,8 +326,50 @@ export function useTrackerStore() {
   }, []);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 15000);
-    return () => window.clearInterval(timer);
+    let timerId: number | null = null;
+
+    const clearTimer = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+    };
+
+    const syncClock = () => {
+      const now = Date.now();
+      setNowMs((prev) =>
+        Math.floor(prev / 60000) === Math.floor(now / 60000) ? prev : now
+      );
+    };
+
+    const scheduleNextMinute = () => {
+      clearTimer();
+      if (document.hidden) return;
+      const msToNextMinute = 60000 - (Date.now() % 60000) + 50;
+      timerId = window.setTimeout(() => {
+        setNowMs(Date.now());
+        scheduleNextMinute();
+      }, msToNextMinute);
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (document.hidden) {
+        clearTimer();
+      } else {
+        syncClock();
+        scheduleNextMinute();
+      }
+    };
+
+    scheduleNextMinute();
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+
+    return () => {
+      clearTimer();
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
   }, []);
 
   useEffect(() => {
@@ -335,29 +381,38 @@ export function useTrackerStore() {
     const todayLog = myLogs.find((l) => l.log_date === cityNow.dateStr);
     const t = getT(settings.lang);
 
+    const NOTIF_LOG_KEY = 'family_tracker_sent_notifs_v1';
+    let savedKeysCache: string[] | null = null;
+    const getSavedKeys = (): string[] => {
+      if (savedKeysCache !== null) return savedKeysCache;
+      let loaded: string[] = [];
+      try {
+        const parsedNotif = JSON.parse(window.localStorage.getItem(NOTIF_LOG_KEY) || 'null');
+        if (parsedNotif?.date === cityNow.dateStr && Array.isArray(parsedNotif.keys)) {
+          loaded = parsedNotif.keys;
+        }
+      } catch {
+        // ignore
+      }
+      savedKeysCache = loaded;
+      return loaded;
+    };
+
     for (const p of PRAYERS) {
       if (todayLog?.prayers?.[p.key]?.fard) continue;
       const st = todaySched[p.key];
       const remMs = st.fardEndMs - cityNow.virtualNowMs;
       if (remMs > 0 && remMs <= 15 * 60000) {
         const key = `${cityNow.dateStr}_${p.key}_${currentUserId}`;
-        const NOTIF_LOG_KEY = 'family_tracker_sent_notifs_v1';
-        let savedKeys: string[] = [];
-        try {
-          const parsedNotif = JSON.parse(window.localStorage.getItem(NOTIF_LOG_KEY) || 'null');
-          if (parsedNotif?.date === cityNow.dateStr && Array.isArray(parsedNotif.keys)) {
-            savedKeys = parsedNotif.keys;
-          }
-        } catch {
-          // ignore
-        }
-        const alreadySent = sentNotifKeysRef.current.has(key) || savedKeys.includes(key);
-        if (!alreadySent) {
+        if (sentNotifKeysRef.current.has(key)) continue;
+        const savedKeys = getSavedKeys();
+        if (!savedKeys.includes(key)) {
           sentNotifKeysRef.current.add(key);
+          savedKeys.push(key);
           try {
             window.localStorage.setItem(
               NOTIF_LOG_KEY,
-              JSON.stringify({ date: cityNow.dateStr, keys: [...savedKeys, key] })
+              JSON.stringify({ date: cityNow.dateStr, keys: savedKeys })
             );
           } catch {
             // ignore

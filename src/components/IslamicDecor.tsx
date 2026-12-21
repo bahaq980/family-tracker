@@ -26,11 +26,8 @@ export function IslamicPageBackdrop() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
-      <div className="absolute -top-28 left-1/2 h-[420px] w-[680px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(30,107,82,0.16)_0%,rgba(197,155,39,0.10)_45%,transparent_75%)] blur-2xl dark:bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.20)_0%,rgba(245,158,11,0.08)_45%,transparent_75%)]" />
-      <div className="absolute -bottom-32 left-1/2 h-[360px] w-[620px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(197,155,39,0.10)_0%,transparent_70%)] blur-2xl dark:bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.12)_0%,transparent_70%)]" />
-
       <svg
-        className="h-full w-full text-[#1E6B52] opacity-[0.12] dark:text-[#10B981] dark:opacity-[0.14]"
+        className="h-full w-full text-[var(--accent)] opacity-[0.1] dark:opacity-[0.13]"
         xmlns="http://www.w3.org/2000/svg"
       >
         <defs>
@@ -214,43 +211,98 @@ const HIJRI_MONTHS_KY = [
   'Зулхижжа',
 ];
 
+let hijriEnFmt: Intl.DateTimeFormat | null | false = null;
+let hijriRuFmt: Intl.DateTimeFormat | null | false = null;
+const hijriDateCache = new Map<string, string>();
+
+function getHijriFormatter(lang: 'en' | 'ru'): Intl.DateTimeFormat | null {
+  if (lang === 'en') {
+    if (hijriEnFmt === false) return null;
+    if (!hijriEnFmt) {
+      try {
+        hijriEnFmt = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
+          day: 'numeric',
+          month: 'numeric',
+          year: 'numeric',
+          timeZone: 'UTC',
+        });
+      } catch {
+        hijriEnFmt = false;
+        return null;
+      }
+    }
+    return hijriEnFmt;
+  }
+
+  if (hijriRuFmt === false) return null;
+  if (!hijriRuFmt) {
+    try {
+      hijriRuFmt = new Intl.DateTimeFormat('ru-u-ca-islamic-umalqura', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      });
+    } catch {
+      hijriRuFmt = false;
+      return null;
+    }
+  }
+  return hijriRuFmt;
+}
+
 export function formatHijriDate(dateStr: string, lang: Lang, offsetDays = 0): string {
+  const cacheKey = `${dateStr}|${lang}|${offsetDays}`;
+  const cached = hijriDateCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  let result = '';
   try {
     const [y, m, d] = dateStr.split('-').map(Number);
     if (!y || !m || !d) return '';
     const utcDate = new Date(Date.UTC(y, m - 1, d + offsetDays, 12, 0, 0));
-
-    const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
-      day: 'numeric',
-      month: 'numeric',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).formatToParts(utcDate);
-
-    const yearRaw = (parts.find((p) => p.type === 'year')?.value ?? '').replace(/\D/g, '');
-    const yearNum = Number(yearRaw);
-    // Защита от fallback на григорианский календарь в старых WebView
-    if (!yearNum || yearNum > 1700) return '';
-
-    if (lang === 'ky') {
-      const day = parts.find((p) => p.type === 'day')?.value ?? '';
-      const monthIdx = Number(parts.find((p) => p.type === 'month')?.value ?? 1) - 1;
-      const monthName = HIJRI_MONTHS_KY[monthIdx] ?? '';
-      return day && monthName ? `${day} ${monthName} ${yearNum} х.ж.` : '';
+    const enFmt = getHijriFormatter('en');
+    if (!enFmt) {
+      hijriDateCache.set(cacheKey, '');
+      return '';
     }
 
-    const formatted = new Intl.DateTimeFormat('ru-u-ca-islamic-umalqura', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(utcDate);
+    const parts = enFmt.formatToParts(utcDate);
+    let yearRaw = '';
+    let dayRaw = '';
+    let monthRaw = '';
+    for (const p of parts) {
+      if (p.type === 'year') yearRaw = p.value;
+      else if (p.type === 'day') dayRaw = p.value;
+      else if (p.type === 'month') monthRaw = p.value;
+    }
 
-    if (/\b(19|20|21)\d{2}\b/.test(formatted)) return '';
-    return formatted;
+    const yearNum = Number(yearRaw.replace(/\D/g, ''));
+    // Защита от fallback на григорианский календарь в старых WebView
+    if (!yearNum || yearNum > 1700) {
+      hijriDateCache.set(cacheKey, '');
+      return '';
+    }
+
+    if (lang === 'ky') {
+      const dayNum = Number(dayRaw.replace(/\D/g, ''));
+      const monthIdx = Number(monthRaw.replace(/\D/g, '')) - 1;
+      const monthName = Number.isInteger(monthIdx) ? (HIJRI_MONTHS_KY[monthIdx] ?? '') : '';
+      result = dayNum && monthName ? `${dayNum} ${monthName} ${yearNum} х.ж.` : '';
+    } else {
+      const ruFmt = getHijriFormatter('ru');
+      if (ruFmt) {
+        const formatted = ruFmt.format(utcDate);
+        result = /\b(19|20|21)\d{2}\b/.test(formatted) ? '' : formatted;
+      }
+    }
   } catch {
-    return '';
+    result = '';
   }
+
+  if (hijriDateCache.size > 64) hijriDateCache.clear();
+  hijriDateCache.set(cacheKey, result);
+  return result;
 }
 
 interface DailyReminder {

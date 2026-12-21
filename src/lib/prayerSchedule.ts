@@ -250,29 +250,47 @@ export function getSelectedCity(
   return KYRGYZ_CITIES.find((c) => c.id === settings?.cityId) ?? KYRGYZ_CITIES[0];
 }
 
-export function getCityClock(timeZone: string, nowMs: number = Date.now()): CityClock {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date(nowMs));
+const cityClockFormatters = new Map<string, Intl.DateTimeFormat>();
+const tzOffsetCache = new Map<string, number>();
 
-  const map: Record<string, string> = {};
-  for (const p of parts) {
-    if (p.type !== 'literal') map[p.type] = p.value;
+function getCityClockFormatter(timeZone: string): Intl.DateTimeFormat {
+  let fmt = cityClockFormatters.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+    cityClockFormatters.set(timeZone, fmt);
   }
+  return fmt;
+}
 
-  const year = Number(map.year);
-  const month = Number(map.month);
-  const day = Number(map.day);
-  const hour = Number(map.hour === '24' ? '0' : map.hour);
-  const minute = Number(map.minute);
-  const second = Number(map.second);
+export function getCityClock(timeZone: string, nowMs: number = Date.now()): CityClock {
+  const parts = getCityClockFormatter(timeZone).formatToParts(new Date(nowMs));
+
+  let year = 0;
+  let month = 0;
+  let day = 0;
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+
+  for (const p of parts) {
+    switch (p.type) {
+      case 'year': year = Number(p.value); break;
+      case 'month': month = Number(p.value); break;
+      case 'day': day = Number(p.value); break;
+      case 'hour': hour = p.value === '24' ? 0 : Number(p.value); break;
+      case 'minute': minute = Number(p.value); break;
+      case 'second': second = Number(p.value); break;
+    }
+  }
 
   const dateStr = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const timeLabel = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
@@ -282,10 +300,16 @@ export function getCityClock(timeZone: string, nowMs: number = Date.now()): City
 }
 
 function getTzOffsetHoursForDate(dateStr: string, timeZone: string): number {
+  const key = `${dateStr}|${timeZone}`;
+  const cached = tzOffsetCache.get(key);
+  if (cached !== undefined) return cached;
   const [y, m, d] = dateStr.split('-').map(Number);
   const utcNoon = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
   const cityNoon = getCityClock(timeZone, utcNoon.getTime());
-  return (cityNoon.virtualNowMs - utcNoon.getTime()) / 3600000;
+  const offset = (cityNoon.virtualNowMs - utcNoon.getTime()) / 3600000;
+  if (tzOffsetCache.size > 128) tzOffsetCache.clear();
+  tzOffsetCache.set(key, offset);
+  return offset;
 }
 
 function julianDay(year: number, month: number, day: number): number {

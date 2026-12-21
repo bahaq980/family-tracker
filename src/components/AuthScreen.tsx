@@ -17,10 +17,14 @@ const AUTH_COPY = {
     subtitle: 'Закрытый доступ по семейному инвайт-коду',
     loginTab: 'Вход',
     signupTab: 'Регистрация',
-    namePlaceholder: 'Имя (например, Амир)',
-    invitePlaceholder: 'Семейный инвайт-код',
-    emailPlaceholder: 'Email',
-    passwordPlaceholder: 'Пароль (минимум 6 символов)',
+    nameLabel: 'Имя',
+    namePlaceholder: 'Например, Амир',
+    inviteLabel: 'Инвайт-код семьи',
+    invitePlaceholder: 'Код от администратора',
+    emailLabel: 'Email',
+    emailPlaceholder: 'name@example.com',
+    passwordLabel: 'Пароль',
+    passwordPlaceholder: 'Минимум 6 символов',
     showPassword: 'Показать пароль',
     hidePassword: 'Скрыть пароль',
     loading: 'Подождите...',
@@ -30,6 +34,7 @@ const AUTH_COPY = {
       'Регистрация выполнена. Если требуется подтверждение почты, проверьте email.',
     fallbackError: 'Ошибка авторизации',
     supabaseMissing: 'Сервис входа не настроен (отсутствует подключение к Supabase).',
+    nameRequired: 'Введите имя.',
     inviteShort: 'Введите корректный семейный инвайт-код.',
     invalidCreds: 'Неверный email или пароль.',
     alreadyExists: 'Этот email уже зарегистрирован.',
@@ -42,10 +47,14 @@ const AUTH_COPY = {
     subtitle: 'Үй-бүлөлүк инвайт-код аркылуу жабык кирүү',
     loginTab: 'Кирүү',
     signupTab: 'Катталуу',
-    namePlaceholder: 'Аты-жөнү (мисалы, Амир)',
-    invitePlaceholder: 'Үй-бүлөлүк инвайт-код',
-    emailPlaceholder: 'Email',
-    passwordPlaceholder: 'Сыр сөз (кеминде 6 белги)',
+    nameLabel: 'Аты-жөнү',
+    namePlaceholder: 'Мисалы, Амир',
+    inviteLabel: 'Үй-бүлөлүк инвайт-код',
+    invitePlaceholder: 'Администратордун коду',
+    emailLabel: 'Email',
+    emailPlaceholder: 'name@example.com',
+    passwordLabel: 'Сыр сөз',
+    passwordPlaceholder: 'Кеминде 6 белги',
     showPassword: 'Сыр сөздү көрсөтүү',
     hidePassword: 'Сыр сөздү жашыруу',
     loading: 'Күтө туруңуз...',
@@ -55,6 +64,7 @@ const AUTH_COPY = {
       'Каттоо ийгиликтүү өттү. Эгер почтаны ырастоо талап кылынса, email дарегиңизди текшериңиз.',
     fallbackError: 'Кирүүдө ката кетти',
     supabaseMissing: 'Кирүү сервиси туташтырылган эмес (Supabase жөндөөлөрү жок).',
+    nameRequired: 'Атыңызды жазыңыз.',
     inviteShort: 'Туура үй-бүлөлүк инвайт-код жазыңыз.',
     invalidCreds: 'Email же сыр сөз туура эмес.',
     alreadyExists: 'Бул email мурда катталган.',
@@ -74,6 +84,12 @@ function translateAuthError(message: string, lang: Lang): string {
   if (lower.includes('password should be at least')) return copy.weakPassword;
   return message || copy.fallbackError;
 }
+
+const INPUT_CLASS =
+  'min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:border-[var(--accent)] focus:bg-[var(--bg-elevated)] focus:outline-none disabled:opacity-60';
+
+const LABEL_CLASS =
+  'mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]';
 
 export function AuthScreen({ lang: propLang, onChangeLang }: AuthScreenProps) {
   const [fallbackLang, setFallbackLang] = useState<Lang>(() => {
@@ -106,6 +122,11 @@ export function AuthScreen({ lang: propLang, onChangeLang }: AuthScreenProps) {
     setMessage(null);
   };
 
+  const switchMode = (next: 'login' | 'signup') => {
+    setMode(next);
+    setMessage(null);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!supabase) {
@@ -113,9 +134,15 @@ export function AuthScreen({ lang: propLang, onChangeLang }: AuthScreenProps) {
       return;
     }
 
-    if (mode === 'signup' && inviteCode.trim().length < 3) {
-      setMessage({ text: copy.inviteShort, isError: true });
-      return;
+    if (mode === 'signup') {
+      if (!displayName.trim()) {
+        setMessage({ text: copy.nameRequired, isError: true });
+        return;
+      }
+      if (inviteCode.trim().length < 3) {
+        setMessage({ text: copy.inviteShort, isError: true });
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -140,109 +167,80 @@ export function AuthScreen({ lang: propLang, onChangeLang }: AuthScreenProps) {
           },
         });
         if (error) throw error;
-        setMessage({
-          text: copy.signupSuccess,
-          isError: false,
-        });
+        setMessage({ text: copy.signupSuccess, isError: false });
       }
     } catch (err) {
       const raw = err instanceof Error ? err.message : copy.fallbackError;
-      setMessage({
-        text: translateAuthError(raw, lang),
-        isError: true,
-      });
+      setMessage({ text: translateAuthError(raw, lang), isError: true });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center bg-gradient-to-b from-[#EAE4D7] via-[#F4EFE6] to-[#E6DEC8] px-4 py-8 text-[#1C1917] transition-colors dark:from-[#061310] dark:via-[#0B1F1A] dark:to-[#050E0C] dark:text-[#F3F4F6]">
+    <div className="pt-safe pb-safe relative flex min-h-dvh items-center justify-center px-4 py-8 text-[var(--text-primary)]">
       <IslamicPageBackdrop />
 
-      <div className="relative z-10 w-full max-w-sm overflow-hidden rounded-2xl border border-[#1E6B52]/25 bg-white/82 p-6 shadow-[0_8px_32px_rgba(30,107,82,0.09)] backdrop-blur-md dark:border-[#10B981]/30 dark:bg-[#10221D]/80 dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
-        <svg
-          viewBox="0 0 200 24"
-          fill="none"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-5 w-44 text-[#C59B27]/45 dark:text-[#F59E0B]/35"
-        >
-          <path
-            d="M10 24 C50 24, 80 6, 100 2 C120 6, 150 24, 190 24"
-            stroke="currentColor"
-            strokeWidth="1.5"
-          />
-        </svg>
-
-        <MosqueLineArt className="pointer-events-none absolute inset-x-0 top-3 mx-auto h-20 w-56 text-[#1E6B52] opacity-[0.14] dark:text-[#34D399] dark:opacity-[0.18]" />
+      <div className="ui-card ui-fade-in relative z-10 w-full max-w-sm overflow-hidden p-6">
+        <MosqueLineArt className="pointer-events-none absolute inset-x-0 top-3 mx-auto h-20 w-56 text-[var(--accent)] opacity-[0.12] dark:opacity-[0.18]" />
 
         <div className="relative z-10 mb-3 flex justify-end">
-          <div className="inline-flex rounded-lg border border-[#1E6B52]/20 bg-[#FAF7F0]/90 p-0.5 dark:border-[#1F3A33] dark:bg-[#0D1A16]/90">
-            <button
-              type="button"
-              onClick={() => handleLangSwitch('ky')}
-              aria-pressed={lang === 'ky'}
-              className={`rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                lang === 'ky'
-                  ? 'bg-[#1E6B52] text-white dark:bg-[#10B981] dark:text-[#052018]'
-                  : 'text-[#78716C] dark:text-[#9CA3AF]'
-              }`}
-            >
-              КЫР
-            </button>
-            <button
-              type="button"
-              onClick={() => handleLangSwitch('ru')}
-              aria-pressed={lang === 'ru'}
-              className={`rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                lang === 'ru'
-                  ? 'bg-[#1E6B52] text-white dark:bg-[#10B981] dark:text-[#052018]'
-                  : 'text-[#78716C] dark:text-[#9CA3AF]'
-              }`}
-            >
-              РУС
-            </button>
+          <div role="group" aria-label="Language" className="ui-well inline-flex p-0.5">
+            {(['ky', 'ru'] as Lang[]).map((code) => {
+              const active = lang === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => handleLangSwitch(code)}
+                  aria-pressed={active}
+                  className={`ui-press min-h-[28px] rounded-[7px] px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                    active
+                      ? 'bg-[var(--accent)] text-[var(--text-on-accent)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {code === 'ky' ? 'КЫР' : 'РУС'}
+                </button>
+              );
+            })}
           </div>
         </div>
 
         <div className="relative z-10 mb-5 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#C59B27]/35 bg-[#1E6B52] text-white shadow-sm dark:border-[#F59E0B]/35 dark:bg-[#10B981] dark:text-[#052018]">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border-gold)] bg-[var(--accent)] text-[var(--text-on-accent)] shadow-sm">
             <MoonStar className="h-6 w-6" />
           </div>
-          <h1 className="text-lg font-semibold tracking-tight text-[#1C1917] dark:text-[#F3F4F6]">
+          <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
             {copy.title}
           </h1>
-          <p className="mt-1 flex items-center justify-center gap-1 text-xs text-[#78716C] dark:text-[#9CA3AF]">
-            <Lock className="h-3 w-3 shrink-0 text-[#C59B27] dark:text-[#FBBF24]" />
+          <p className="mt-1 flex items-center justify-center gap-1 text-xs text-[var(--text-muted)]">
+            <Lock className="h-3 w-3 shrink-0 text-[var(--gold)]" />
             <span>{copy.subtitle}</span>
           </p>
         </div>
 
-        <div className="relative z-10 mb-4 grid grid-cols-2 rounded-xl border border-[#1E6B52]/20 bg-[#FAF7F0]/90 p-0.5 dark:border-[#1F3A33] dark:bg-[#0D1A16]/90">
+        <div role="group" aria-label={copy.title} className="ui-well relative z-10 mb-4 grid grid-cols-2 gap-1 p-1">
           <button
             type="button"
-            onClick={() => {
-              setMode('login');
-              setMessage(null);
-            }}
-            className={`min-h-[38px] rounded-lg py-1.5 text-xs font-medium transition-colors ${
+            aria-pressed={mode === 'login'}
+            onClick={() => switchMode('login')}
+            className={`ui-press min-h-[38px] rounded-[9px] py-1.5 text-xs font-semibold transition-colors ${
               mode === 'login'
-                ? 'bg-[#1E6B52] text-white shadow-xs dark:bg-[#10B981] dark:text-[#052018]'
-                : 'text-[#78716C] hover:text-[#1C1917] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6]'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             {copy.loginTab}
           </button>
           <button
             type="button"
-            onClick={() => {
-              setMode('signup');
-              setMessage(null);
-            }}
-            className={`min-h-[38px] rounded-lg py-1.5 text-xs font-medium transition-colors ${
+            aria-pressed={mode === 'signup'}
+            onClick={() => switchMode('signup')}
+            className={`ui-press min-h-[38px] rounded-[9px] py-1.5 text-xs font-semibold transition-colors ${
               mode === 'signup'
-                ? 'bg-[#1E6B52] text-white shadow-xs dark:bg-[#10B981] dark:text-[#052018]'
-                : 'text-[#78716C] hover:text-[#1C1917] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6]'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             {copy.signupTab}
@@ -252,65 +250,101 @@ export function AuthScreen({ lang: propLang, onChangeLang }: AuthScreenProps) {
         <form onSubmit={handleSubmit} className="relative z-10 space-y-3">
           {mode === 'signup' && (
             <>
-              <input
-                type="text"
-                required
-                autoComplete="name"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder={copy.namePlaceholder}
-                className="w-full rounded-xl border border-[#1E6B52]/20 bg-[#FAF7F0]/90 px-3 py-2.5 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#1E6B52] focus:bg-white focus:outline-none dark:border-[#26473E] dark:bg-[#0D1A16]/90 dark:text-[#F3F4F6] dark:placeholder:text-[#6B7280]"
-              />
-              <input
-                type="text"
-                required
-                autoComplete="off"
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value)}
-                placeholder={copy.invitePlaceholder}
-                className="w-full rounded-xl border border-[#1E6B52]/20 bg-[#FAF7F0]/90 px-3 py-2.5 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#1E6B52] focus:bg-white focus:outline-none dark:border-[#26473E] dark:bg-[#0D1A16]/90 dark:text-[#F3F4F6] dark:placeholder:text-[#6B7280]"
-              />
+              <div>
+                <label htmlFor="auth-name" className={LABEL_CLASS}>
+                  {copy.nameLabel}
+                </label>
+                <input
+                  id="auth-name"
+                  type="text"
+                  required
+                  disabled={submitting}
+                  autoComplete="name"
+                  maxLength={60}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder={copy.namePlaceholder}
+                  className={INPUT_CLASS}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="auth-invite" className={LABEL_CLASS}>
+                  {copy.inviteLabel}
+                </label>
+                <input
+                  id="auth-invite"
+                  type="text"
+                  required
+                  disabled={submitting}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={40}
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  placeholder={copy.invitePlaceholder}
+                  className={`${INPUT_CLASS} font-mono placeholder:font-sans`}
+                />
+              </div>
             </>
           )}
 
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={copy.emailPlaceholder}
-            className="w-full rounded-xl border border-[#1E6B52]/20 bg-[#FAF7F0]/90 px-3 py-2.5 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#1E6B52] focus:bg-white focus:outline-none dark:border-[#26473E] dark:bg-[#0D1A16]/90 dark:text-[#F3F4F6] dark:placeholder:text-[#6B7280]"
-          />
-
-          <div className="relative">
+          <div>
+            <label htmlFor="auth-email" className={LABEL_CLASS}>
+              {copy.emailLabel}
+            </label>
             <input
-              type={showPassword ? 'text' : 'password'}
+              id="auth-email"
+              type="email"
               required
-              minLength={6}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={copy.passwordPlaceholder}
-              className="w-full rounded-xl border border-[#1E6B52]/20 bg-[#FAF7F0]/90 px-3 py-2.5 pr-11 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#1E6B52] focus:bg-white focus:outline-none dark:border-[#26473E] dark:bg-[#0D1A16]/90 dark:text-[#F3F4F6] dark:placeholder:text-[#6B7280]"
+              disabled={submitting}
+              autoComplete="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={copy.emailPlaceholder}
+              className={INPUT_CLASS}
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? copy.hidePassword : copy.showPassword}
-              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[#78716C] hover:text-[#1C1917] dark:text-[#9CA3AF] dark:hover:text-[#F3F4F6]"
-            >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
+          </div>
+
+          <div>
+            <label htmlFor="auth-password" className={LABEL_CLASS}>
+              {copy.passwordLabel}
+            </label>
+            <div className="relative">
+              <input
+                id="auth-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                disabled={submitting}
+                minLength={6}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={copy.passwordPlaceholder}
+                className={`${INPUT_CLASS} pr-11`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? copy.hidePassword : copy.showPassword}
+                className="ui-press absolute inset-y-0 right-0 flex w-10 items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           {message && (
             <p
-              role="alert"
-              className={`rounded-xl border px-3 py-2 text-xs ${
+              role={message.isError ? 'alert' : 'status'}
+              className={`rounded-xl border px-3 py-2 text-xs font-medium ${
                 message.isError
-                  ? 'border-[#FECACA] bg-[#FEF2F2]/90 text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#450A0A]/80 dark:text-[#FCA5A5]'
-                  : 'border-[#1E6B52]/25 bg-[#1E6B52]/10 text-[#1E6B52] dark:border-[#10B981]/30 dark:bg-[#10B981]/15 dark:text-[#34D399]'
+                  ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
+                  : 'border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
               }`}
             >
               {message.text}
@@ -320,7 +354,7 @@ export function AuthScreen({ lang: propLang, onChangeLang }: AuthScreenProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-[46px] w-full rounded-xl bg-[#1E6B52] py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#175440] disabled:opacity-60 dark:bg-[#10B981] dark:text-[#052018] dark:hover:bg-[#34D399]"
+            className="ui-press mt-1 min-h-[46px] w-full rounded-xl bg-[var(--accent)] py-2.5 text-sm font-semibold text-[var(--text-on-accent)] shadow-sm hover:bg-[var(--accent-hover)] disabled:opacity-60"
           >
             {submitting
               ? copy.loading

@@ -41,19 +41,38 @@ const KY_MONTHS = [
   'декабрь',
 ];
 
-export function formatHeaderDate(dateStr: string, lang: Lang = 'ky'): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const date = new Date(y, m - 1, d, 12, 0, 0);
-  if (lang === 'ky') {
-    const weekday = KY_WEEKDAYS[date.getDay()];
-    const monthName = KY_MONTHS[date.getMonth()];
-    return `${weekday}, ${d}-${monthName}`;
+let ruHeaderDateFmt: Intl.DateTimeFormat | null = null;
+const headerDateCache = new Map<string, string>();
+
+function getRuHeaderDateFmt(): Intl.DateTimeFormat {
+  if (!ruHeaderDateFmt) {
+    ruHeaderDateFmt = new Intl.DateTimeFormat('ru-RU', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      timeZone: 'UTC',
+    });
   }
-  return new Intl.DateTimeFormat('ru-RU', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  }).format(date);
+  return ruHeaderDateFmt;
+}
+
+export function formatHeaderDate(dateStr: string, lang: Lang = 'ky'): string {
+  const cacheKey = `${dateStr}|${lang}`;
+  const cached = headerDateCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (!y || !m || !d) return dateStr;
+
+  const utcDate = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  const result =
+    lang === 'ky'
+      ? `${KY_WEEKDAYS[utcDate.getUTCDay()]}, ${d}-${KY_MONTHS[utcDate.getUTCMonth()]}`
+      : getRuHeaderDateFmt().format(utcDate);
+
+  if (headerDateCache.size > 64) headerDateCache.clear();
+  headerDateCache.set(cacheKey, result);
+  return result;
 }
 
 export function getLastNDays(n: number): string[] {

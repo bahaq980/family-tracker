@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -104,6 +104,22 @@ export function FamilyTab({
   const [memberToDelete, setMemberToDelete] = useState<Profile | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const timersRef = useRef<number[]>([]);
+
+  const schedule = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((item) => item !== id);
+      fn();
+    }, ms);
+    timersRef.current.push(id);
+  };
+
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
 
   useModalA11y(memberToDelete !== null, () => {
     if (!deleting) {
@@ -117,14 +133,13 @@ export function FamilyTab({
     const ok = await copyTextSafely(inviteCode);
     if (ok) {
       setCopiedInvite(true);
-      window.setTimeout(() => setCopiedInvite(false), 2000);
+      schedule(() => setCopiedInvite(false), 2000);
     } else {
       setShareFeedback(copy.copyFailed);
-      window.setTimeout(() => setShareFeedback(null), 3000);
+      schedule(() => setShareFeedback(null), 3000);
     }
   };
 
-  // Честная альтернатива фейковому nudge: системный Share или копирование текста напоминания
   const handleShareReminder = async (entry: LeaderboardEntry) => {
     const text = copy.reminderText(entry.display_name);
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
@@ -140,9 +155,9 @@ export function FamilyTab({
     setRemindStatus((prev) => ({ ...prev, [entry.user_id]: ok ? 'copied' : 'error' }));
     if (!ok) {
       setShareFeedback(copy.copyFailed);
-      window.setTimeout(() => setShareFeedback(null), 3000);
+      schedule(() => setShareFeedback(null), 3000);
     }
-    window.setTimeout(() => {
+    schedule(() => {
       setRemindStatus((prev) => {
         const next = { ...prev };
         delete next[entry.user_id];
@@ -169,25 +184,21 @@ export function FamilyTab({
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#1C1917] dark:text-[#F3F4F6]">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
             {t.family.title}
           </h1>
-          <p className="mt-0.5 text-xs text-[#78716C] dark:text-[#9CA3AF]">{t.family.subtitle}</p>
+          <p className="mt-0.5 text-sm text-[var(--text-muted)]">{t.family.subtitle}</p>
         </div>
 
-        <div
-          role="group"
-          aria-label={t.family.title}
-          className="inline-flex rounded-xl border border-[#1E6B52]/20 bg-white/85 p-0.5 backdrop-blur-xs dark:border-[#10B981]/25 dark:bg-[#10221D]/85"
-        >
+        <div role="group" aria-label={t.family.title} className="ui-well inline-flex p-0.5">
           <button
             type="button"
             onClick={() => onChangePeriod('week')}
             aria-pressed={period === 'week'}
-            className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`ui-press min-h-[34px] rounded-[10px] px-3 py-1 text-xs font-semibold transition-colors ${
               period === 'week'
-                ? 'bg-[#1E6B52] text-white dark:bg-[#10B981] dark:text-[#052018]'
-                : 'text-[#78716C] hover:text-[#1C1917] dark:text-[#9CA3AF]'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
             {t.family.week}
@@ -196,10 +207,10 @@ export function FamilyTab({
             type="button"
             onClick={() => onChangePeriod('month')}
             aria-pressed={period === 'month'}
-            className={`min-h-[34px] rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`ui-press min-h-[34px] rounded-[10px] px-3 py-1 text-xs font-semibold transition-colors ${
               period === 'month'
-                ? 'bg-[#1E6B52] text-white dark:bg-[#10B981] dark:text-[#052018]'
-                : 'text-[#78716C] hover:text-[#1C1917] dark:text-[#9CA3AF]'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
             {t.family.month}
@@ -210,47 +221,47 @@ export function FamilyTab({
       {shareFeedback && (
         <div
           role="alert"
-          className="rounded-xl border border-[#FECACA] bg-[#FEF2F2]/90 px-3 py-2 text-xs text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#450A0A]/80 dark:text-[#FCA5A5]"
+          className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger-text)]"
         >
           {shareFeedback}
         </div>
       )}
 
       {familyWeeklyProgress && (
-        <section className="rounded-2xl border border-[#1E6B52]/20 bg-white/82 p-4 shadow-[0_4px_18px_rgba(30,107,82,0.06)] backdrop-blur-md dark:border-[#10B981]/25 dark:bg-[#10221D]/80 dark:shadow-[0_4px_20px_rgba(0,0,0,0.35)]">
+        <section className="ui-card p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Target className="h-4 w-4 text-[#1E6B52] dark:text-[#10B981]" />
-              <h2 className="text-sm font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
+              <Target className="h-4 w-4 text-[var(--accent)]" />
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
                 {t.family.familyGoalTitle}
               </h2>
             </div>
-            <span className="text-xs font-bold text-[#1E6B52] dark:text-[#34D399]">
+            <span className="tabular-nums text-xs font-bold text-[var(--accent)]">
               {familyWeeklyProgress.pct}%
             </span>
           </div>
-          <p className="mt-1 text-xs text-[#78716C] dark:text-[#9CA3AF]">
+          <p className="tabular-nums mt-1 text-xs text-[var(--text-muted)]">
             {t.family.familyGoalDesc(familyWeeklyProgress.done, familyWeeklyProgress.target)}
           </p>
-          <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#EFECE6] dark:bg-[#152B25]">
+          <div className="ui-track mt-3 h-2 w-full overflow-hidden rounded-full">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#1E6B52] to-[#C59B27] transition-all duration-300 dark:from-[#10B981] dark:to-[#F59E0B]"
+              className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-[var(--gold)] transition-all duration-300"
               style={{ width: `${familyWeeklyProgress.pct}%` }}
             />
           </div>
         </section>
       )}
 
-      <section className="rounded-2xl border border-[#1E6B52]/20 bg-white/82 p-4 shadow-[0_4px_18px_rgba(30,107,82,0.06)] backdrop-blur-md dark:border-[#10B981]/25 dark:bg-[#10221D]/80 dark:shadow-[0_4px_20px_rgba(0,0,0,0.35)]">
+      <section className="ui-card p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
-          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
-            <Trophy className="h-4 w-4 text-[#C59B27] dark:text-[#FBBF24]" />
+          <h2 className="flex items-center gap-1.5 text-sm font-bold text-[var(--text-primary)]">
+            <Trophy className="h-4 w-4 text-[var(--gold)]" />
             <span>{t.family.leaderboardTitle}</span>
           </h2>
-          <span className="text-[11px] text-[#78716C] dark:text-[#9CA3AF]">{t.family.pointsHint}</span>
+          <span className="text-[11px] text-[var(--text-muted)]">{t.family.pointsHint}</span>
         </div>
 
-        <div className="divide-y divide-[#1E6B52]/10 dark:divide-[#1F3A33]">
+        <div className="divide-y divide-[var(--border-subtle)]">
           {leaderboard.map((entry, idx) => {
             const isMe = entry.user_id === currentUser?.id;
             const isFirst = idx === 0 && entry.habit_points > 0;
@@ -263,25 +274,23 @@ export function FamilyTab({
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                    className={`tabular-nums flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                       isFirst
-                        ? 'bg-[#C59B27]/20 text-[#9A7415] dark:bg-[#F59E0B]/20 dark:text-[#FBBF24]'
-                        : 'bg-[#F7F5F0] text-[#78716C] dark:bg-[#152B25] dark:text-[#9CA3AF]'
+                        ? 'bg-[var(--gold-soft)] text-[var(--gold)]'
+                        : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
                     }`}
                   >
                     {idx + 1}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
+                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
                       {entry.display_name}{' '}
                       {isMe && (
-                        <span className="font-normal text-[#78716C] dark:text-[#9CA3AF]">
-                          {t.family.you}
-                        </span>
+                        <span className="font-normal text-[var(--text-muted)]">{t.family.you}</span>
                       )}
                     </p>
-                    <p className="flex items-center gap-1 text-[11px] text-[#78716C] dark:text-[#9CA3AF]">
-                      <Flame className="h-3 w-3 text-[#C59B27] dark:text-[#FBBF24]" />
+                    <p className="tabular-nums flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                      <Flame className="h-3 w-3 text-[var(--gold)]" />
                       {t.family.streakShort(entry.phone_free_streak)}
                     </p>
                   </div>
@@ -292,12 +301,12 @@ export function FamilyTab({
                     <button
                       type="button"
                       onClick={() => handleShareReminder(entry)}
-                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      className={`ui-press inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                         status === 'copied'
-                          ? 'border-[#1E6B52]/30 bg-[#1E6B52]/10 text-[#1E6B52] dark:border-[#10B981]/30 dark:bg-[#10B981]/15 dark:text-[#34D399]'
+                          ? 'border-[var(--border-accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                           : status === 'error'
-                            ? 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
-                            : 'border-[#E7E5E4] bg-[#F7F5F0] text-[#57534E] hover:text-[#1C1917] dark:border-[#26473E] dark:bg-[#152B25] dark:text-[#D1D5DB]'
+                            ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-text)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {status === 'copied' ? (
@@ -316,10 +325,10 @@ export function FamilyTab({
                   )}
 
                   <div className="text-right">
-                    <span className="text-base font-bold text-[#1E6B52] dark:text-[#34D399]">
+                    <span className="tabular-nums text-base font-bold text-[var(--accent)]">
                       {entry.habit_points}
                     </span>
-                    <span className="block text-[10px] text-[#78716C] dark:text-[#9CA3AF]">
+                    <span className="block text-[10px] text-[var(--text-muted)]">
                       {t.family.pointsLabel}
                     </span>
                   </div>
@@ -329,39 +338,35 @@ export function FamilyTab({
           })}
 
           {leaderboard.length === 0 && (
-            <p className="py-3 text-xs text-[#78716C] dark:text-[#9CA3AF]">
-              {t.family.emptyLeaderboard}
-            </p>
+            <p className="py-3 text-xs text-[var(--text-muted)]">{t.family.emptyLeaderboard}</p>
           )}
         </div>
       </section>
 
       {currentUser?.role === 'admin' && (
-        <section className="rounded-2xl border border-[#1E6B52]/20 bg-white/82 p-4 shadow-[0_4px_18px_rgba(30,107,82,0.06)] backdrop-blur-md dark:border-[#10B981]/25 dark:bg-[#10221D]/80 dark:shadow-[0_4px_20px_rgba(0,0,0,0.35)]">
+        <section className="ui-card p-4 sm:p-5">
           <div className="mb-3 flex items-center gap-2">
-            <Shield className="h-4 w-4 text-[#1E6B52] dark:text-[#10B981]" />
-            <h2 className="text-sm font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
-              {t.family.adminTitle}
-            </h2>
+            <Shield className="h-4 w-4 text-[var(--accent)]" />
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">{t.family.adminTitle}</h2>
           </div>
 
-          <div className="rounded-xl border border-[#C59B27]/30 bg-[#FAF7F0]/85 p-3 dark:border-[#1F3A33] dark:bg-[#0D1A16]/85">
-            <p className="text-[11px] font-medium text-[#78716C] dark:text-[#9CA3AF]">
+          <div className="ui-well p-3.5">
+            <p className="text-[11px] font-medium text-[var(--text-muted)]">
               {t.family.inviteLabel}
             </p>
             <div className="mt-1.5 flex items-center justify-between gap-2">
-              <code className="truncate font-mono text-sm font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
+              <code className="truncate font-mono text-sm font-semibold text-[var(--text-primary)]">
                 {inviteCode || t.family.inviteFallback}
               </code>
               {inviteCode && (
                 <button
                   type="button"
                   onClick={handleCopyCode}
-                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-[#E7E5E4] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:bg-[#F5F5F4] dark:border-[#26473E] dark:bg-[#152B25] dark:text-[#F3F4F6]"
+                  className="ui-press inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)]"
                 >
                   {copiedInvite ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#1E6B52] dark:text-[#34D399]" />
+                      <Check className="h-3.5 w-3.5 text-[var(--accent)]" />
                       {t.family.copied}
                     </>
                   ) : (
@@ -376,10 +381,10 @@ export function FamilyTab({
           </div>
 
           <div className="mt-4">
-            <p className="mb-2 text-xs font-medium text-[#78716C] dark:text-[#9CA3AF]">
+            <p className="mb-2 text-xs font-medium text-[var(--text-muted)]">
               {t.family.membersCount(profiles.length)}
             </p>
-            <div className="divide-y divide-[#1E6B52]/10 dark:divide-[#1F3A33]">
+            <div className="divide-y divide-[var(--border-subtle)]">
               {profiles.map((member) => {
                 const isSelf = member.id === currentUser.id;
                 return (
@@ -388,10 +393,10 @@ export function FamilyTab({
                     className="flex items-center justify-between py-2.5 first:pt-1 last:pb-1"
                   >
                     <div>
-                      <p className="text-sm font-medium text-[#1C1917] dark:text-[#F3F4F6]">
+                      <p className="text-sm font-medium text-[var(--text-primary)]">
                         {member.display_name}
                       </p>
-                      <p className="text-[11px] text-[#78716C] dark:text-[#9CA3AF]">
+                      <p className="text-[11px] text-[var(--text-muted)]">
                         {member.role === 'admin' ? t.family.adminRole : t.family.memberRole}
                       </p>
                     </div>
@@ -404,7 +409,7 @@ export function FamilyTab({
                           setMemberToDelete(member);
                         }}
                         aria-label={`${t.family.deleteMember} ${member.display_name}`}
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] dark:text-[#F87171] dark:hover:bg-[#450A0A]"
+                        className="ui-press inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--danger-text)] hover:bg-[var(--danger-bg)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         {t.family.deleteMember}
@@ -423,7 +428,7 @@ export function FamilyTab({
           role="dialog"
           aria-modal="true"
           aria-label={copy.confirmTitle(memberToDelete.display_name)}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-4 sm:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-[2px] sm:items-center"
           onClick={() => {
             if (!deleting) {
               setMemberToDelete(null);
@@ -431,26 +436,23 @@ export function FamilyTab({
             }
           }}
         >
-          <div
-            className="w-full max-w-sm rounded-2xl border border-[#FECACA] bg-white/95 p-5 shadow-xl backdrop-blur-md dark:border-[#7F1D1D] dark:bg-[#10221D]/95"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="ui-card ui-fade-in w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF2F2] text-[#B91C1C] dark:bg-[#450A0A] dark:text-[#F87171]">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--danger-bg)] text-[var(--danger-text)]">
                 <AlertTriangle className="h-5 w-5" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-[#1C1917] dark:text-[#F3F4F6]">
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">
                   {copy.confirmTitle(memberToDelete.display_name)}
                 </h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#78716C] dark:text-[#9CA3AF]">
+                <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
                   {copy.confirmDesc}
                 </p>
               </div>
             </div>
 
             {deleteError && (
-              <p className="mt-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C] dark:border-[#7F1D1D] dark:bg-[#450A0A] dark:text-[#FCA5A5]">
+              <p className="mt-3 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-xs font-medium text-[var(--danger-text)]">
                 {deleteError}
               </p>
             )}
@@ -463,7 +465,7 @@ export function FamilyTab({
                   setMemberToDelete(null);
                   setDeleteError(null);
                 }}
-                className="min-h-[44px] rounded-xl border border-[#E7E5E4] bg-[#F7F5F0] px-3 py-2 text-xs font-medium text-[#57534E] disabled:opacity-60 dark:border-[#1F3A33] dark:bg-[#0D1A16] dark:text-[#D1D5DB]"
+                className="ui-press ui-well min-h-[44px] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] disabled:opacity-60"
               >
                 {copy.cancelBtn}
               </button>
@@ -471,7 +473,7 @@ export function FamilyTab({
                 type="button"
                 disabled={deleting}
                 onClick={handleConfirmDelete}
-                className="min-h-[44px] rounded-xl bg-[#B91C1C] px-3 py-2 text-xs font-semibold text-white hover:bg-[#991B1B] disabled:opacity-60"
+                className="ui-press min-h-[44px] rounded-xl bg-[var(--danger-solid)] px-3 py-2 text-xs font-semibold text-white hover:bg-[var(--danger-solid-hover)] disabled:opacity-60"
               >
                 {deleting ? copy.deletingBtn : copy.confirmBtn}
               </button>
